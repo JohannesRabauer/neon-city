@@ -1,5 +1,5 @@
 // Kleine synthetische Geräusche, keine Audiodateien nötig.
-let ac, engine, siren; export let muted = localStorage.getItem('neon-mute') === '1';
+export let ac = null; let engine, siren; export let muted = localStorage.getItem('neon-mute') === '1';
 const safe = f => { try { f(); } catch { /* Ton ist optional */ } };
 export function unlock() { safe(() => { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume(); }); }
 export function toggleMute() { muted = !muted; localStorage.setItem('neon-mute', muted ? '1' : '0'); }
@@ -14,7 +14,9 @@ function tone(f, t = .12, type = 'square', v = .05, to = f, at = 0) {
 export const sfx = {
   cash() { tone(880, .08); tone(1320, .16, 'square', .05, 1320, .08); }, click() { tone(520, .05, 'square', .03); }, jump() { tone(260, .15, 'sine', .08, 520); },
   build() { tone(180, .08, 'triangle', .15, 120); }, bad() { tone(220, .3, 'sawtooth', .05, 90); }, crash() { tone(120, .2, 'sawtooth', .09, 40); },
-  alarm() { for (let i = 0; i < 3; i++) tone(900, .12, 'square', .05, 650, i * .16); }, pet() { tone(600, .1, 'triangle', .1, 900); }, horn() { tone(330, .3, 'square', .05); },
+  alarm() { for (let i = 0; i < 3; i++) tone(900, .12, 'square', .05, 650, i * .16); }, pet() { tone(600, .1, 'triangle', .1, 900); }, shoot(k) { const f = { blaster: 1100, smg: 1500, shot: 500, laser: 2200, boom: 260 }[k] || 900; tone(f, .11, 'sawtooth', .035, f * .3); }, zap(d) { tone(700, .1, 'square', Math.max(.004, .03 - d * .0008), 240); }, swing() { tone(300, .09, 'triangle', .07, 700); }, hit() { tone(170, .09, 'square', .07, 70); },
+  hurt() { tone(260, .14, 'sawtooth', .06, 110); }, ko() { tone(500, .18, 'square', .05, 90); tone(900, .1, 'triangle', .05, 1500, .05); }, boom() { tone(90, .5, 'sawtooth', .13, 28); tone(60, .6, 'square', .08, 25); }, level() { [523, 659, 784, 1047].forEach((f, i) => tone(f, .22, 'square', .05, f, i * .09)); }, splash() { tone(420, .35, 'triangle', .1, 90); }, tick() { tone(660, .09, 'square', .05); }, go() { tone(1320, .35, 'square', .06); },
+  horn() { tone(330, .3, 'square', .05); },
 };
 function loop(ref, type) { if (ref || !ac) return ref; const o = ac.createOscillator(), g = ac.createGain(); o.type = type; g.gain.value = 0; o.connect(g).connect(ac.destination); o.start(); return { o, g }; }
 export function hum(speed, police, t) {

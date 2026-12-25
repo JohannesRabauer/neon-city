@@ -1,0 +1,67 @@
+// Ocean Drive, Strand, Neon-Pier, Brücke und Volt Island.
+import * as THREE from 'three';
+import { Colliders } from './physics.js';
+import { Geo, group, palmInto, neonSign } from './models.js';
+import { BIZ, RAMPS } from './data.js';
+
+const DECO = [0xffc2dc, 0xb5f2e6, 0xfff0b8, 0xc9c6ff, 0xffd0b8, 0xb8e6ff], NEON = [0xff3df2, 0x19f0ff, 0xffd84d, 0x37ff9f, 0xff5c3a, 0x9b5cff];
+
+export function buildCoast(w) {
+  const g = new Geo(), e = new Geo(), n = new Geo(), solid = (...a) => w.solid(...a);
+  // Promenade
+  g.box(0, .01, 135.4, 462, .06, 8.6, 0xe9c9dc, 4); for (let x = -228; x < 230; x += 6) g.box(x, .05, 135.4, 3, .04, 8.6, 0xb9e8e4, 4); e.box(0, 0, 131.2, 462, .12, .16, 0xff2f9a).box(0, 0, 139.8, 462, .12, .16, 0x19d8ff);
+  for (let x = -222; x <= 222; x += 14) { if (Math.abs(x + 25) < 10 || Math.abs(x - 75) < 11 || Math.abs(x) < 5 || Math.abs(x - 14) < 5) continue; palmInto(g, x, 133, .95 + (Math.abs(x) % 3) * .08, x % 4 ? 1 : -1, e); solid(x, 0, 133, .6, 5, .6); n.pool(x, .12, 134, 5, 4.5, NEON[Math.abs(x / 2) % 6 | 0], .55); }
+  // Art-déco-Häuser mit Firmenschildern
+  [['motel', -170, 9], ['surf', -110, 7], ['ice', -60, 6], ['bar', 40, 7], ['hotel', 130, 15], ['tv', 190, 12]].forEach(([k, x, h], i) => {
+    const c = DECO[i], a = NEON[i], z = 146; g.box(x, 0, z, 26, h, 11, c).box(x, 0, z, 27, .5, 12, 0xffffff).box(x, h, z, 27, .5, 12, 0xffffff).box(x, 0, z - 5.4, 5, h + 4, 1.4, 0xffffff).box(x, h + 4, z - 5.4, 3.4, 1.4, 1, c); solid(x, 0, z, 26, h + .5, 11); solid(x, 0, z - 5.4, 5, h + 4, 1.4);
+    for (let y = 1.2; y < h - 1.4; y += 3) { for (const s of [-1, 1]) for (let q = 0; q < 3; q++) { g.box(x + s * (4.4 + q * 3.2), y, z, 2.2, 1.6, 11.2, 0x86d9f7, 48); if ((i + q + y) % 4 > .5) n.box(x + s * (4.4 + q * 3.2), y + .1, z - 5.63, 2, 1.4, .02, [0xffb45c, 0xff9fd0, 0x6fe8ff][(q + i) % 3], 32); } e.box(x, y + 2.1, z, 26.2, .12, 11.3, a); }
+    e.box(x, h + .1, z, 27.2, .2, 12.2, a).box(x - 2.6, 0, z - 6.15, .16, h + 4, .16, a).box(x + 2.6, 0, z - 6.15, .16, h + 4, .16, a); n.pool(x, .13, z - 8, 15, 6, a, .75);
+    const s = neonSign(BIZ[k].name.toUpperCase(), a, 3); s.position.set(x, h + 2.4 + (h < 8 ? 3 : 0), z - 6.4); s.rotation.y = Math.PI; w.scene.add(s);
+  });
+  // Strand: Schirme, Liegen, Rettungsturm, Palmen
+  for (let i = 0; i < 34; i++) { const x = -218 + i * 13.2 + (i % 3) * 2, z = 160 + (i * 7) % 14; if (Math.abs(x + 25) < 11 || Math.abs(x - 75) < 12) continue; g.box(x, 0, z, .14, 2.6, .14, 0xffffff).box(x, 2.5, z, 3, .16, 3, [0xff5ca8, 0x37c8ff, 0xffd84d][i % 3]).box(x, 2.62, z, 1.7, .16, 1.7, 0xffffff).box(x + 1.7, .2, z + .6, .9, .16, 2.4, [0x37e0c0, 0xff9a5c][i % 2]).box(x + 1.7, .3, z + 1.6, .9, .6, .14, 0xffffff); }
+  for (let x = -230; x <= 230; x += 23) { if (Math.abs(x + 25) < 11 || Math.abs(x - 75) < 12) continue; palmInto(g, x, 155 + (Math.abs(x) % 5), 1.15, x % 2 ? 1.4 : -1.4); solid(x, 0, 155 + (Math.abs(x) % 5), .6, 5, .6); }
+  for (const x of [-140, 20, 205]) { g.box(x, 1.8, 180, 4, .3, 4, 0xffffff).box(x, 2.1, 180.6, 3, 2.2, 2.6, 0xff5ca8).box(x, 4.3, 180.4, 4, .3, 3.8, 0x19c8ff); for (const a of [-1.6, 1.6]) for (const b of [-1.6, 1.6]) g.box(x + a, 0, 180 + b, .25, 1.8, .25, 0xffffff); solid(x, 1.8, 180, 4, 2.8, 4); }
+  // Pier
+  g.box(75, -.9, 216, 18, .92, 60, 0xb98a68).box(75, -.9, 254, 46, .92, 36, 0xb98a68); for (let z = 188; z < 270; z += 3) g.box(75, .02, z, z > 236 ? 46 : 18, .03, .3, 0x8f6549, 4); for (let z = 190; z < 270; z += 12) for (const s of [-1, 1]) g.box(75 + s * (z > 236 ? 21 : 8), -4, z, .8, 4, .8, 0x6d4d3a);
+  for (const s of [-1, 1]) { g.box(75 + s * 8.8, .8, 211, .14, .14, 50, 0xffffff); e.box(75 + s * 8.8, 1, 211, .1, .08, 50, 0xff3df2).box(75 + s * 22.8, 1, 254, .1, .08, 36, 0x19f0ff); solid(75 + s * 8.8, 0, 211, .2, 1.1, 50); solid(75 + s * 22.8, 0, 254, .2, 1.1, 36); } for (let z = 194; z < 236; z += 8) { for (const s of [-1, 1]) { g.box(75 + s * 8.2, 0, z, .14, 3.4, .14, 0x33405f); e.box(75 + s * 8.2, 3.4, z, .5, .5, .5, NEON[(z / 8 | 0) % 6]); } n.pool(75, .07, z, 8, 5, NEON[(z / 8 | 0) % 6], .5); }
+  g.box(90, 0, 246, 10, 4, 7, 0x4a3a80).box(90, 4, 246, 11, .5, 8, 0xff5ca8); e.box(90, 4.1, 242.4, 11, .2, .1, 0x19f0ff); solid(90, 0, 246, 10, 4.5, 7); n.pool(87, .07, 246, 12, 9, 0xff3df2, .7);
+  let s = neonSign('NEON PIER', 0xff3df2, 4.4); s.position.set(75, 8.4, 190); s.rotation.y = Math.PI; w.scene.add(s); for (const a of [-8, 8]) g.box(75 + a, 0, 190, .6, 7, .6, 0xffffff); s = neonSign('STERNENFÄNGER', 0x19f0ff, 1.8); s.position.set(84.8, 5.8, 246); s.rotation.y = -Math.PI / 2; w.scene.add(s);
+  // Riesenrad
+  const wheel = new THREE.Group(), wg = new Geo(), we = new Geo(), cab = []; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; for (const z of [-1.3, 1.3]) we.tilt(Math.cos(a) * 15, Math.sin(a) * 15, z, .3, 4, .3, NEON[i % 6], 0, 0, a); } for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; wg.tilt(Math.cos(a) * 7.5, Math.sin(a) * 7.5, 0, .16, 15, .16, 0xffffff, 0, 0, a - Math.PI / 2); } wg.box(0, -.8, 0, 1.6, 1.6, 3.4, 0xffffff); wheel.add(group(wg, we));
+  for (let i = 0; i < 12; i++) { const c = new Geo(), ce = new Geo(); c.box(0, -2, 0, 2, 1, 1.8, DECO[i % 6]).box(0, -.3, 0, 2.1, .2, 1.9, 0xffffff).box(-.9, -1, 0, .1, .8, .1, 0xffffff).box(.9, -1, 0, .1, .8, .1, 0xffffff); ce.box(0, -.12, 0, 2, .08, 1.8, NEON[i % 6]); const m = group(c, ce); cab.push(m); wheel.add(m); }
+  wheel.position.set(62, 18.4, 262); w.scene.add(wheel); w.wheel = { m: wheel, cab, r: 15, a: 0 }; for (const q of [-1, 1]) { g.tilt(62 - 4, 9, 262 + q * 2.2, .7, 19.5, .5, 0xffffff, 0, 0, -.42).tilt(62 + 4, 9, 262 + q * 2.2, .7, 19.5, .5, 0xffffff, 0, 0, .42); } n.pool(62, .07, 256, 12, 12, 0x19f0ff, .6);
+  // Jachthafen
+  g.box(-109, -.9, 196, 8, .92, 20, 0xb98a68); e.box(-113, .1, 196, .1, .1, 20, 0x19f0ff).box(-105, .1, 196, .1, .1, 20, 0x19f0ff); s = neonSign('JACHTHAFEN', 0x19f0ff, 2.4); s.position.set(-109, 5, 187); s.rotation.y = Math.PI; w.scene.add(s); for (const a of [-3.6, 3.6]) g.box(-109 + a, 0, 187, .3, 4, .3, 0xffffff);
+  // Brücke
+  g.box(-25, -.9, 235, 14, .9, 101, 0x565f86); for (let z = 188; z < 285; z += 7) e.box(-25, 0, z, .22, .04, 3, 0xffffff, 4); for (const q of [-1, 1]) { g.box(-25 + q * 7, 0, 235, .3, .9, 100, 0xffffff); e.box(-25 + q * 7, .92, 235, .34, .14, 100, q > 0 ? 0xff3df2 : 0x19f0ff); solid(-25 + q * 7, 0, 235, .4, 1.1, 100); for (const z of [208, 262]) { g.box(-25 + q * 7.6, -4, z, 1.4, 40, 1.8, 0xffffff); e.box(-25 + q * 8.4, 0, z, .12, 36, .3, 0xff3df2); solid(-25 + q * 7.6, 0, z, 1.4, 36, 1.8); for (let k = 1; k < 7; k++) for (const d of [-1, 1]) { const L = Math.hypot(30 - k * 3.6, k * 4); e.tilt(-25 + q * 7.4, (34 - k * 3.6) / 2 + 1 + 0, z + d * k * 2.1, .09, L, .09, 0xff8ad8, 0, d * -Math.atan2(k * 4.2, 34 - k * 3.6)); } } } for (const z of [208, 262]) g.box(-25, 30, z, 16, 2, 1.6, 0xffffff); for (let z = 192; z < 284; z += 13) n.pool(-25, .06, z, 7, 7, z % 2 ? 0xff3df2 : 0x19f0ff, .5);
+  // Volt Island
+  g.box(-25, -2.5, 352.5, 210, 2.5, 135, 0x4a5582); g.box(-25, .01, 352.5, 202, .06, 127, 0x5d6898, 4); for (let x = -120; x <= 70; x += 19) e.box(x, .05, 352.5, .12, .03, 127, 0x3a55c0, 4); for (let z = 292; z <= 412; z += 20) e.box(-25, .05, z, 202, .03, .12, 0x3a55c0, 4); e.box(-25, 0, 285.2, 210, .2, .2, 0x19f0ff).box(-25, 0, 419.8, 210, .2, .2, 0x19f0ff).box(-129.8, 0, 352.5, .2, .2, 135, 0xff3df2).box(79.8, 0, 352.5, .2, .2, 135, 0xff3df2);
+  s = neonSign('VOLT ISLAND', 0x37ff9f, 6); s.position.set(-25, 10, 289); s.rotation.y = Math.PI; w.scene.add(s); for (const a of [-13, 13]) { g.box(-25 + a, 0, 289, .8, 8.5, .8, 0xffffff); solid(-25 + a, 0, 289, .8, 8.5, .8); }
+  for (const [x, z] of [[-60, 292], [-45, 292], [-5, 292], [10, 292], [30, 292], [55, 292], [74, 300], [74, 320], [74, 370], [-125, 292], [-125, 330], [-125, 412], [-80, 414], [-55, 414], [10, 414], [35, 414]]) { palmInto(g, x, z, 1.05, x % 2 ? 1 : -1, e); solid(x, 0, z, .6, 5, .6); n.pool(x, .09, z, 5, 5, NEON[Math.abs(x) % 6], .5); }
+  // Arena: Ring mit Tribünen, Eingang im Norden
+  for (let i = 0; i < 20; i++) { const a = (i + .5) / 20 * Math.PI * 2 - Math.PI / 2; if (Math.abs(Math.sin(a) + 1) < .06) continue; const x = 40 + Math.cos(a) * 20, z = 340 + Math.sin(a) * 20; g.tilt(x, 1.4, z, 6.4, 2.8, 1.2, 0x6a4fb0, -a + Math.PI / 2).tilt(40 + Math.cos(a) * 22, 2.5, 340 + Math.sin(a) * 22, 7, 5, 1.6, 0x4a3a80, -a + Math.PI / 2); e.tilt(x, 2.9, z, 6.4, .16, 1.3, NEON[i % 6], -a + Math.PI / 2); solid(x, 0, z, 4, 5, 4); } n.pool(40, .1, 340, 19, 19, 0xff3df2, .7); e.box(40, .06, 340, 6, .03, 6, 0xff2f9a, 4); s = neonSign('VOLT-ARENA', 0xffd84d, 3.6); s.position.set(40, 8, 318); s.rotation.y = Math.PI; w.scene.add(s);
+  // Turm des Syndikats
+  const tx = -25, tz = 402; g.box(tx, 0, tz, 24, 34, 18, 0x2a2350).box(tx, 34, tz, 18, 28, 14, 0x352b66).box(tx, 62, tz, 11, 24, 9, 0x43367c).box(tx, 86, tz, 2, 22, 2, 0xffffff); for (const [ww, d, y, h] of [[24, 18, 0, 34], [18, 14, 34, 28], [11, 9, 62, 24]]) { for (const a of [-1, 1]) for (const b of [-1, 1]) e.box(tx + a * ww / 2, y, tz + b * d / 2, .35, h, .35, 0xff2050); for (let k = y + 4; k < y + h; k += 5) e.box(tx, k, tz, ww + .2, .3, d + .2, k % 2 ? 0x9b5cff : 0xff3df2, 51); solid(tx, y, tz, ww, h, d); } e.box(tx, 106, tz, 3, 3, 3, 0xff2050); n.pool(tx, .1, 384, 20, 12, 0xff2050, .9); s = neonSign('SYNDIKAT', 0xff2050, 5); s.position.set(tx, 26, tz - 9.4); s.rotation.y = Math.PI; w.scene.add(s);
+  for (const [x, z] of [[-40, 372], [-10, 372], [-40, 360], [-10, 360]]) { g.box(x, 0, z, 3.4, 1.3, 1, 0x6a4fb0); e.box(x, 1.3, z, 3.4, .1, 1, 0xff2050); solid(x, 0, z, 3.4, 1.4, 1); }
+  // Hafen mit Containern
+  [[-118, 398, 0], [-118, 402.5, 2], [-92, 402, 1], [-92, 380, 3], [-112, 410, 4], [-98, 410, 5], [-118, 380, 1]].forEach(([x, z, k], i) => { g.box(x, 0, z, 8, 3, 3.4, DECO[k]).box(x, 1.2, z, 8.1, .5, 3.5, NEON[k]); solid(x, 0, z, 8, 3, 3.4); if (i % 3 === 0) { g.box(x, 3, z, 8, 3, 3.4, DECO[(k + 2) % 6]); solid(x, 3, z, 8, 3, 3.4); } }); s = neonSign('HAFEN', 0xff8a1f, 3); s.position.set(-105, 6.5, 416); s.rotation.y = Math.PI; w.scene.add(s);
+  // Leuchtturm und Labor
+  for (let i = 0; i < 6; i++) g.box(66, i * 4, 410, 6 - i * .45, 4, 6 - i * .45, i % 2 ? 0xff5ca8 : 0xffffff); e.box(66, 24, 410, 3.6, 2.4, 3.6, 0xffe98a); g.box(66, 26.4, 410, 4.4, .6, 4.4, 0x33405f); solid(66, 0, 410, 6, 26, 6); const beam = new THREE.Mesh(new THREE.ConeGeometry(7, 90, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 45), new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: .09, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); beam.rotation.y = 1; beam.position.set(66, 25.2, 410); w.scene.add(beam); w.beacon = beam;
+  g.box(5, 0, 300, 14, 5, 10, 0xffffff).box(5, 5, 300, 9, 2, 7, 0x86d9f7); e.box(5, 4.9, 300, 14.2, .2, 10.2, 0x37ff9f); solid(5, 0, 300, 14, 7, 10); s = neonSign('LABOR QUARK', 0x37ff9f, 1.8); s.position.set(5, 8.4, 296); s.rotation.y = Math.PI; w.scene.add(s);
+  // Geheime Inselchen
+  for (const [x, z, a, b] of [[211, 301, 22, 22], [-279, 31, 22, 22], [-195, 340, 22, 22], [130, -187, 22, 22]]) { g.box(x, -2.5, z, a, 2.5, b, 0xffdfae); palmInto(g, x + 6, z + 6, 1.1, 1); palmInto(g, x - 6, z - 5, .9, -1); solid(x + 6, 0, z + 6, .6, 5, .6); solid(x - 6, 0, z - 5, .6, 5, .6); e.box(x, -.2, z, a + .2, .1, b + .2, 0x37ff9f); }
+  // Sprungrampen
+  for (const [x, z, d, ww, l, h] of RAMPS) {
+    w.col.add(Colliders.ramp(x, z, d, ww, l, h)); const yaw = d * Math.PI / 2, a = Math.atan2(h, l), L = Math.hypot(h, l), sx = Math.sin(yaw), cz = Math.cos(yaw); g.tilt(x, h / 2 - .1, z, ww, .2, L, 0xff5ca8, yaw, -a); for (let k = -2; k <= 2; k++) e.tilt(x + sx * k * l / 5.4, h / 2 + k * h / 5.4 + .05, z + cz * k * l / 5.4, ww * .7, .06, .5, k % 2 ? 0x19f0ff : 0xffffff, yaw, -a);
+    const bx = x + sx * (l / 2 - .2), bz = z + cz * (l / 2 - .2); g.box(bx, 0, bz, d % 2 ? .3 : ww, h - .3, d % 2 ? ww : .3, 0x4a3a80); solid(bx, 0, bz, d % 2 ? .3 : ww, h - 1.3, d % 2 ? ww : .3); n.pool(x, .13, z, 6, 6, 0xff3df2, .5);
+  }
+  w.scene.add(group(g, e, true, n));
+  // Suchscheinwerfer über dem Club
+  w.beams = [0, 1, 2].map(i => { const m = new THREE.Mesh(new THREE.CylinderGeometry(6, .6, 130, 8, 1, true).translate(0, 65, 0), new THREE.MeshBasicMaterial({ color: NEON[i], transparent: true, opacity: .1, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.position.set(50 + (i - 1) * 5, 5, 58); w.scene.add(m); return m; });
+  w.parked.push({ type: 'city', color: 0xff5ca8, x: 14, z: 134.6, h: Math.PI / 2, free: true }, { type: 'buggy', color: 0xffd84d, x: -84, z: 165, h: 0, free: true }, { type: 'jet', color: 0xff3df2, x: -101, z: 200, h: 0, free: true }, { type: 'boat', color: 0x19c8ff, x: -117.5, z: 198, h: 0 }, { type: 'jet', color: 0x37ff9f, x: 88, z: 281, h: 0, free: true }, { type: 'flyer', color: 0x9b5cff, x: 20, z: 384, h: Math.PI }, { type: 'truck', color: 0xff7a1f, x: -80, z: 392, h: 0 }, { type: 'hyper', color: 0xff2f6d, x: 58, z: 384, h: Math.PI });
+}
+export function animateCoast(w, t, dt, night) {
+  const q = w.wheel; q.a += dt * .12; q.m.rotation.z = q.a; q.cab.forEach((c, i) => { const a = i / 12 * Math.PI * 2; c.position.set(Math.cos(a) * q.r, Math.sin(a) * q.r, 0); c.rotation.z = -q.a; });
+  w.beacon.rotation.y = t * .5; w.beacon.visible = night > .3; w.beams.forEach((b, i) => { b.visible = night > .4; b.rotation.set(Math.sin(t * .4 + i * 2) * .45, 0, Math.cos(t * .33 + i * 1.7) * .45); });
+}

@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import * as L from '../src/logic.js';
 import { Colliders } from '../src/physics.js';
 import { World, canBuildAt } from '../src/world.js';
+import * as D from '../src/data.js';
 
 const world = new World(new THREE.Scene());
 const free = (p, r = .4) => { const q = { x: p.x, z: p.z }; return !world.col.push(q, r, .5, 1.8); };
 
 test('Stadt enthält alle Viertel und Geschäfte', () => {
   const n = k => world.buildings.filter(b => b.kind === k).length;
-  assert.equal(n('house'), 56); assert.equal(n('villa'), 14); assert.equal(n('shop'), 8);
+  assert.equal(n('house'), 56); assert.equal(n('villa'), 14); assert.equal(n('shop'), 14);
 });
 test('jedes Gebäude ist durch die Tür begehbar', () => {
   for (const b of world.buildings) {
@@ -23,7 +24,7 @@ test('Interaktionspunkte sind frei und erreichbar', () => {
   for (const b of world.buildings) for (const p of [b.door, b.bed, b.help, b.desk, ...(b.loot || [])].filter(Boolean)) assert.ok(free(p), `${b.id} ${b.kind} ${p.x - b.x},${p.z - b.z}`);
 });
 test('Startpunkt, Polizeiausgang, Gehwege und Parkplätze sind frei', () => {
-  assert.ok(free({ x: 0, z: 14 })); assert.ok(free(world.shops.police.door));
+  assert.ok(free(L.START)); assert.ok(L.isLand(L.START.x, L.START.z)); assert.ok(free(world.shops.police.door));
   for (const v of world.parked) assert.ok(free(v, L.VEHICLES[v.type].r), `${v.type} ${v.x},${v.z}`);
   for (let c = 0; c < L.COLS; c++) for (let r = 0; r < L.ROWS; r++) for (let k = -17; k <= 17; k++) for (const s of [-17.6, 17.6]) {
     assert.ok(free({ x: L.blockX(c) + k, z: L.blockZ(r) + s }, .3)); assert.ok(free({ x: L.blockX(c) + s, z: L.blockZ(r) + k }, .3));
@@ -57,4 +58,34 @@ test('Netzwerkdaten werden geprüft', () => {
 });
 test('Weg über das Straßenraster erreicht das Ziel', () => {
   let a = { i: 0, j: 0 }; const b = { i: 9, j: 5 }; let n = 0; while ((a.i !== b.i || a.j !== b.j) && n++ < 50) a = L.nextNode(a, b); assert.equal(n, 14);
+});
+
+// --- Inhalte ---
+const spot = p => (Array.isArray(p) ? { x: p[0], z: p[1] } : p.startsWith('shop:') ? world.shops[p.slice(5)]?.door : D.PLACES[p] && { x: D.PLACES[p][0], z: D.PLACES[p][1] });
+const steps = Object.entries(D.MISSIONS).flatMap(([id, m]) => m.flatMap((q, i) => q.s.map(s => [`${id}${i}`, s])));
+test('Missionen verweisen nur auf vorhandene, begehbare Orte', () => {
+  assert.equal(D.MISSION_COUNT, 35);
+  for (const [n, s] of steps) {
+    const at = s.go || s.at || s.kill; if (at) { const p = spot(at); assert.ok(p, `${n} ${at}`); assert.ok(L.isLand(p.x, p.z), `${n} ${at} im Wasser`); }
+    for (const w of s.kill ? s.w : []) for (let i = 0; i < w.length; i += 2) { assert.ok(D.ENEMIES[w[i]], `${n} ${w[i]}`); assert.ok(w[i + 1] > 0); }
+    for (const k of s.hold ? s.w : []) assert.ok(D.ENEMIES[k]); if (s.chase || s.steal) assert.ok(L.VEHICLES[s.chase || s.steal]); if (s.race) assert.ok(D.RACES[s.race]); assert.ok(s.say || s.t, `${n} ohne Text`);
+  }
+});
+test('Orte, Kontakte und Firmen sind frei und nicht auf der Straße', () => {
+  for (const [k, p] of [...Object.entries(D.PLACES), ...Object.entries(D.CONTACTS).map(([k, c]) => [k, c.at]), ...Object.entries(D.BIZ).map(([k, b]) => [k, b.at]), ...D.STATIONS.map(q => [q[0], [q[1], q[2]]])]) { assert.ok(free({ x: p[0], z: p[1] }, .45), k); assert.ok(L.isLand(...p), k); assert.ok(!L.onRoad(...p), k); }
+  for (const t of Object.values(D.TURFS)) assert.ok(D.PLACES[t.at]);
+});
+test('Rennstrecken führen nicht durch Gebäude oder über Land', () => {
+  for (const [k, r] of Object.entries(D.RACES)) for (let i = 1; i < r.pts.length; i++) {
+    const [a, b] = [r.pts[i - 1], r.pts[i]], n = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 3); let bad = 0;
+    for (let j = 0; j <= n; j++) { const t = j / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; if (r.kind === 'fly' ? world.col.ground(x, z, 1.5, 300) > a[2] + (b[2] - a[2]) * t : r.kind === 'boat' ? L.isLand(x, z) : !L.isLand(x, z) || !free({ x, z }, 1)) bad++; } assert.ok(bad < 2, `${k} Abschnitt ${i}: ${bad}`);
+  }
+});
+test('Stufen, Gegner und Kosten steigen', () => {
+  assert.equal(D.levelOf(0).l, 1); assert.equal(D.levelOf(D.xpFor(1)).l, 2); assert.equal(D.levelOf(1e9).l, D.MAX_LEVEL);
+  for (let l = 1; l < 9; l++) { assert.ok(D.xpFor(l + 1) > D.xpFor(l)); assert.ok(D.enemyScale(l + 1).hp > D.enemyScale(l).hp); for (const k in D.BIZ) assert.ok(D.bizCost(k, l + 1) > D.bizCost(k, l)); }
+});
+test('alte und beschädigte Spielstände werden übernommen', () => {
+  const p = L.cleanPlayer({ name: 'Alt', money: 1234, cars: [{ type: 'city', color: 1 }], xp: 'x', weapons: { nix: 3 }, chips: [1, 1, 99], races: null }); assert.equal(p.money, 1234); assert.equal(p.cars.length, 1); assert.equal(p.xp, 0); assert.equal(p.weapons.nix, undefined); assert.ok(p.weapons.bat); assert.deepEqual(p.chips, [1]);
+  const q = L.cleanPlayer({ xp: 500, skills: { hp: 5, nix: 2 }, turfs: { rostn: 1 }, miss: { mira: 3 }, biz: { [Object.keys(D.BIZ)[0]]: 4 } }); assert.deepEqual(q.skills, { hp: 5 }); assert.equal(q.miss.mira, 3); assert.equal(q.turfs.rostn, 1);
 });

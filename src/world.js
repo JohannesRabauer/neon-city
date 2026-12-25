@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { COLS, ROWS, P, ROAD, BLOCK, blockX, blockZ, roadX, roadZ, rng, PIECES, housePrice } from './logic.js';
+import { COLS, ROWS, P, ROAD, BLOCK, blockX, blockZ, roadX, roadZ, rng, PIECES, housePrice, baseHeight, isLand } from './logic.js';
+import { buildCoast } from './coast.js';
 import { Colliders } from './physics.js';
-import { Geo, group, dispose, treeInto, makeLoot, makePiece, pieceBoxes, rotXZ, staticFigure, label, PX, NX, PZ, NZ } from './models.js';
+import { Geo, group, palmInto, dispose, treeInto, makeLoot, makePiece, pieceBoxes, rotXZ, staticFigure, label, neonSign, PX, NX, PZ, NZ } from './models.js';
 
 export const SHOPS = {
   '4,0': ['police', 'POLIZEI', 0x2a6bff, '👮'], '3,1': ['workshop', 'WERKSTATT', 0xff8a1f, '🔧'], '5,1': ['dealer', 'AUTOHAUS', 0xff3da5, '🚗'],
   '4,1': ['market', 'NOVA MARKT', 0x12c98a, '🛒'], '3,2': ['courier', 'JOB-ZENTRALE', 0xffc400, '📦'], '5,2': ['pawn', 'ANKAUF', 0x9b5cff, '💎'],
+  '3,0': ['bank', 'NOVA BANK', 0xffc400, '🏦'], '5,0': ['guns', 'BLASTER & CO', 0xff5c3a, '🔫'], '5,3': ['club', 'CLUB VEX', 0xff3df2, '🎧'], '3,4': ['arcade', 'SPIELHALLE', 0x19c8ff, '🕹️'], '4,4': ['clinic', 'KLINIK', 0x37e09a, '🏥'], '5,4': ['burger', 'HYPERBURGER', 0xffa21f, '🍔'],
   '4,3': ['pets', 'TIERHEIM', 0x37c8ff, '🐶'], '3,3': ['style', 'STYLE-SHOP', 0xff5c7a, '👕'],
 };
 const PASTEL = [0xd9c6b0, 0xcdbfae, 0xc4c9c0, 0xd8bfae, 0xc9c3cf], BRIGHT = [0xffb35c, 0x6fe3c1, 0xff8fb1, 0x8fb8ff, 0xffe066, 0xb79bff];
@@ -17,7 +19,7 @@ export class World {
     this.scene = scene; this.col = new Colliders();
     this.buildings = []; this.byId = {}; this.boards = []; this.parked = []; this.poor = {}; this.shops = {};
     this.builds = new Map(); this.taken = new Map(); this.levels = {}; this.owners = {}; this.parks = [];
-    this.r = rng(4000);
+    this.r = rng(4000); this.col.base = baseHeight; this.solids = []; this.hn = 0; this.rides = [];
     this.ground();
     for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) {
       const x = blockX(c), z = blockZ(r), key = `${c},${r}`;
@@ -28,36 +30,37 @@ export class World {
       else if (key === '4,2') this.plaza(x, z);
       else this.towers(x, z);
     }
-    this.lamps();
+    this.lamps(); buildCoast(this);
   }
   solid(x, y, z, w, h, d, list) { const c = this.col.add(Colliders.box(x, y, z, w, h, d)); list?.push(c); return c; }
   ground() {
     const g = new Geo(), e = new Geo(), W = COLS * P + ROAD, D = ROWS * P + ROAD;
-    g.box(0, -1, 0, 1600, .2, 1600, 0x4fd0ee, 4);
-    g.box(0, -.7, 0, W + 34, .62, D + 34, 0xffe9b8);
-    g.box(0, -.5, 0, W, .5, D, 0x6d789c);
+    g.box(0, -2.5, 19, 496, 2.42, 334, 0xffdfae);
+    g.box(0, -.5, 0, W, .5, D, 0x565f86);
     for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) {
       const x = blockX(c), z = blockZ(r);
       g.box(x, 0, z, BLOCK, .05, BLOCK, c < 3 ? 0xd8d3c8 : c < 6 ? 0xe9edf7 : 0xf4f1ff, 4);
       if (c < 3 || c > 5) g.box(x, .02, z, 33, .06, 33, c < 3 ? 0xc3cf8f : 0x7fe08a, 4);
     }
+    // Leuchtende Bordsteine: Pink im Zentrum, Türkis auf dem Goldhügel, Orange im Rostviertel
+    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) { const x = blockX(c), z = blockZ(r), k = c < 3 ? 0xff8a3a : c < 6 ? 0xff2f9a : 0x19d8ff; for (const s of [-1, 1]) e.box(x, 0, z + s * 19, 38.2, .1, .16, k).box(x + s * 19, 0, z, .16, .1, 38.2, k); }
     const dash = (x, z, w, d) => e.box(x, 0, z, w, .03, d, 0xffffff, 4);
     for (let j = 0; j <= ROWS; j++) for (let c = 0; c < COLS; c++) for (let k = -2; k <= 2; k++) dash(blockX(c) + k * 7, roadZ(j), 3, .22);
     for (let i = 0; i <= COLS; i++) for (let r = 0; r < ROWS; r++) for (let k = -2; k <= 2; k++) dash(roadX(i), blockZ(r) + k * 7, .22, 3);
-    for (let k = 0; k < 60; k++) { // Skyline am Horizont
-      const a = this.r() * Math.PI * 2, R = 430 + this.r() * 150, h = 30 + this.r() * 120, w = 18 + this.r() * 24, x = Math.cos(a) * R, z = Math.sin(a) * R;
-      g.box(x, -2, z, w, h, w, TOWER[k % 5], 59); e.box(x, h - 2, z, w, 1, w, NEON[k % 5]);
+    for (let k = 0; k < 60; k++) { // Skyline am Horizont (Norden, Osten, Westen)
+      const a = Math.PI + this.r() * Math.PI + (k % 4 ? 0 : (this.r() - .5) * .5), R = 430 + this.r() * 150, h = 30 + this.r() * 120, w = 18 + this.r() * 24, x = Math.cos(a) * R, z = Math.sin(a) * R;
+      g.box(x, -2, z, w, h, w, [0x3a3570, 0x4a3a80, 0x33407a][k % 3], 59); e.box(x, h - 2, z, w, 1, w, NEON[k % 5]); for (let q = 0; q < 5; q++) e.box(x, 6 + this.r() * (h - 12), z, w + .4, 1.1, w * (.2 + this.r() * .6), [0xffc46b, 0x19f0ff, 0xff5ca8][q % 3], 51);
     }
     const o = group(g, e, false); o.children[0].receiveShadow = true; this.scene.add(o);
   }
   lamps() {
-    const g = new Geo(), e = new Geo();
+    const g = new Geo(), e = new Geo(), n = new Geo();
     for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) for (const s of [-1, 1]) {
-      const x = blockX(c) + s * 18.4, z = blockZ(r) + s * 8;
+      const x = blockX(c) + s * 18.4, z = blockZ(r) + s * 8; n.pool(x + s * 2.6, .07, z, 6, 7.5, NEON[(c + r) % 5], .5).pool(x - s * 2, .13, z, 3.4, 4.5, NEON[(c + r) % 5], .3);
       g.box(x, 0, z, .22, 5, .22, 0x4a567c).box(x + s * .7, 4.9, z, 1.7, .14, .3, 0x4a567c);
       e.box(x + s * 1.2, 4.76, z, .8, .14, .34, NEON[(c + r) % 5]); this.solid(x, 0, z, .22, 5, .22);
     }
-    this.scene.add(group(g, e));
+    this.scene.add(group(g, e, true, n));
   }
   // Betretbarer Raum: Außenhülle wird ausgeblendet, sobald man drin ist.
   room(b, g, inn, wall, inside, list) {
@@ -71,7 +74,7 @@ export class World {
     b.door = { x, z: z + f * (d / 2 + 1.1) };
   }
   register(b) {
-    b.n = this.buildings.length; b.id = 'h' + b.n; b.price = b.kind === 'shop' ? 0 : housePrice(b);
+    b.n = b.kind === 'shop' ? 100 + this.buildings.length : b.kind === 'villa' ? 64 + (this.vn = (this.vn ?? -1) + 1) : this.hn++; b.id = 'h' + b.n; b.price = b.kind === 'shop' ? 0 : housePrice(b);
     this.buildings.push(b); this.byId[b.id] = b; return b;
   }
   poorBlock(key, x, z) {
@@ -105,7 +108,8 @@ export class World {
       if (!level) g.box(b.x + 3, 1.4, front, 1.8, .2, .5, 0x8a6a50).box(b.x - 2.2, 3, front, 1.6, .4, .36, 0x9c8878).box(b.x + b.w / 2, .6, b.z, .4, 1, 2, 0x9c8878);
       else g.box(b.x - 1.6, 0, front, .25, 2.7, .42, 0xffffff).box(b.x + 1.6, 0, front, .25, 2.7, .42, 0xffffff);
       if (level > 2) { e.box(b.x, 2.95, front + f * .2, b.w, .14, .1, NEON[b.n % 5]); g.box(b.x, 5.2, b.z, 5, .12, 3.4, 0x2456c8).box(b.x, 4.6, b.z, .3, .7, .3, 0xffffff); }
-      b.shell = group(g, e); this.scene.add(b.shell);
+      const nt = new Geo(); for (const s of [-1, 1]) if (level || (b.n + s) % 3) nt.box(b.x + s * 3, 1.05, front + f * .22, 1.3, 1.1, .02, 0xffb45c, f > 0 ? 16 : 32); nt.pool(b.x, .12, front + f * 2, 4.5, 2.6, level > 2 ? NEON[b.n % 5] : 0xffa04a, level ? .55 : .25);
+      b.shell = group(g, e, true, nt); this.scene.add(b.shell);
     });
     const g = new Geo(), e = new Geo();
     g.box(x - 1.1, 0, z, .18, 2.2, .18, 0x4a567c).box(x + 1.1, 0, z, .18, 2.2, .18, 0x4a567c).box(x, 1.1, z, 2.6, 1.2, .2, 0xffffff);
@@ -141,7 +145,7 @@ export class World {
     g.box(x - 11, 0, z + 10, 9, .25, 8, 0xffffff); e.box(x - 11, .2, z + 10, 8, .09, 7, 0x37d5ff);
     g.box(x, 0, z + 10.5, 3, .07, 15, 0xfff4e2).box(x + 11, 0, z + 10.5, 5, .07, 16, 0xd6dcf0);
     for (const [px, pz, w, d] of [[x, z - 16.4, 33, .8], [x - 16.4, z, .8, 33], [x + 16.4, z, .8, 33], [x - 9.7, z + 16.4, 13, .8], [x + 5.2, z + 16.4, 5, .8], [x + 15.2, z + 16.4, 2, .8]]) { g.box(px, 0, pz, w, 1.3, d, 0x35b86b); this.solid(px, 0, pz, w, 1.3, d); }
-    for (const [a, c] of [[5, 4], [-14, 3.5], [5, 13]]) { treeInto(g, x + a, z + c, .9, 0x3dcf8e); this.solid(x + a, 0, z + c, .5, 3, .5); }
+    for (const [a, c] of [[5, 4], [-14, 3.5], [5, 13]]) { palmInto(g, x + a, z + c, .8, a > 0 ? 1 : -1); this.solid(x + a, 0, z + c, .5, 3, .5); }
     // Einrichtung
     inn.box(x, .03, cz, 22, .07, 14, 0xe9dcff, 4).box(x, .06, cz + 1, 6, .07, 7, acc, 4);
     inn.box(x - 7, 0, cz + 2, 1.4, .5, 4, 0xffffff).box(x - 7.6, .5, cz + 2, .4, .6, 4, 0xffffff).box(x - 4.6, .3, cz + 2, 1.2, .15, 2, 0x44507a);
@@ -154,10 +158,17 @@ export class World {
       if (i) this.solid(x + a, 0, cz + c, turn ? .7 : 1.2, 1.4, turn ? 1.8 : 1);
       return { m, x: x + a + (turn ? 1.2 : 0), z: cz + c + (turn ? 0 : 1.4) };
     });
-    b.shell = group(g, e); b.inner = group(inn, ie, false); b.inner.add(b.lootRoot); this.scene.add(b.shell, b.inner);
+    const nt = new Geo(); for (const s of [-1, 1]) nt.box(x + s * 6.4, .9, front + .22, 5.8, 2.6, .02, 0xffb45c, 16); nt.box(x - 3, 5.7, cz + 4.17, 10.8, 2, .02, 0xff9fd0, 16).pool(x, .12, front + 4, 13, 5, acc, .5).pool(x - 11, .32, z + 10, 6.5, 6, 0x19d8ff, .6);
+    b.shell = group(g, e, true, nt); b.inner = group(inn, ie, false); b.inner.add(b.lootRoot); this.scene.add(b.shell, b.inner);
     if (b.n % 3 !== 1) this.parked.push({ type: b.n % 2 ? 'sport' : 'limo', color: [0xff2f6d, 0xffd84d, 0x7c4dff, 0xffffff, 0x19c8ff][b.n % 5], x: x + 11, z: z + 9, h: 0 });
   }
-  tower(g, e, x, z, w, h, i) {
+  // Einzelne Fenster, die nachts angehen
+  panes(n, x, z, w, h, i) {
+    const C = [0xffb45c, 0xff9fd0, 0x6fe8ff, 0xffe2a0, 0xc79bff], q = w / 5;
+    for (let y = 3.25; y < h - 2; y += 4) for (let s = 0; s < 4; s++) for (let k = -2; k <= 2; k++) { if (this.r() < .42) continue; const c = C[Math.floor(this.r() * 5)], o = w / 2 + .14; if (s < 2) n.box(x + k * q, y, z + (s ? o : -o), q * .72, 1.2, .02, c, s ? 16 : 32); else n.box(x + (s > 2 ? o : -o), y, z + k * q, .02, 1.2, q * .72, c, s > 2 ? 1 : 2); }
+  }
+  tower(g, e, x, z, w, h, i, nt) {
+    if (nt) { this.panes(nt, x, z, w, h, i); nt.pool(x, .12, z, w * .95, w * .95, NEON[i % 5], .55); }
     g.box(x, 0, z, w, h, w, TOWER[i % 5]).box(x, h, z, w * .6, 3, w * .6, 0xffffff); this.solid(x, 0, z, w, h, w); this.solid(x, h, z, w * .6, 3, w * .6);
     for (let y = 3; y < h - 2; y += 4) g.box(x, y, z, w + .16, 1.7, w + .16, 0x86d9f7, 51);
     const n = NEON[i % 5]; e.box(x, h - .5, z, w + .3, .4, w + .3, n); for (const s of [-1, 1]) e.box(x + s * w / 2, 0, z + s * w / 2, .3, h, .3, n);
@@ -174,23 +185,24 @@ export class World {
     g.box(x, 4.4, b.z, 21, .5, 13, color).box(x, 0, front + .05, 20.2, .5, .4, color);
     for (const s of [-1, 1]) g.box(x + s * 5.6, .8, front, 7, 2.3, .4, 0x9be8ff);
     e.box(x, 4.6, front + .55, 21, .18, .08, 0x19f0ff);
-    const sign = label(name, '#fff', '#' + color.toString(16).padStart(6, '0'), 3.4); sign.position.set(x, 6.4, front + .4); this.scene.add(sign);
     inn.box(x, .03, b.z, 20, .07, 12, 0xdfe6f7, 4).box(x, 0, b.z - 2.4, 7, 1.1, 1, color).box(x, 1.1, b.z - 2.4, 7.3, .12, 1.3, 0xffffff);
     ie.box(x, 3.6, b.z - 5.8, 12, .3, .1, color);
     for (const s of [-1, 1]) { inn.box(x + s * 8.6, 0, b.z, 1, 2.2, 7, 0xffffff); for (let k = 0; k < 6; k++) inn.box(x + s * 8.05, .4 + (k % 2), b.z - 2.6 + k, .25, .6, .6, NEON[k % 5]); this.solid(x + s * 8.6, 0, b.z, 1, 2.2, 7); }
     this.solid(x, 0, b.z - 2.4, 7.3, 1.22, 1.3);
     const clerk = staticFigure(color, b.n); clerk.position.set(x, .07, b.z - 4); b.desk = { x, z: b.z - .8 };
     b.shell = group(g, e); b.inner = group(inn, ie, false); b.inner.add(clerk); this.scene.add(b.shell, b.inner); this.shops[type] = b;
-    const tg = new Geo(), te = new Geo(); for (const s of [-1, 1]) this.tower(tg, te, x + s * 9, z - 9.5, 13, 16 + this.r() * 26, b.n + s + 1); this.scene.add(group(tg, te));
+    const tg = new Geo(), te = new Geo(), tn = new Geo(); for (const s of [-1, 1]) this.tower(tg, te, x + s * 9, z - 9.5, 13, 24 + this.r() * 44, b.n + s + 1, tn);
+    tn.pool(x, .13, front + 3, 12, 5, color, .7); this.scene.add(group(tg, te, true, tn)); const L = [neonSign(name, color, 3.2), neonSign(['HOTEL', 'PIXEL', 'NEON', '4000', 'VOLT', 'AZUR', 'SUNSET'][b.n % 7], NEON[b.n % 5], 13, true), neonSign(['TRÄUM GROSS', 'PIXEL COLA', 'FLIEG HEUTE', 'NEON TV', 'BESSER ALS 3999'][b.n % 5], NEON[(b.n + 2) % 5], 3.4)];
+    L[0].position.set(x, 7.3, front + .5); L[1].position.set(x + 9 + (b.n % 2 ? 7.2 : -7.2) - 0, 13, z - 2.7); L[2].position.set(x - 9, 15, z - 2.7); this.scene.add(...L);
     if (type === 'police') this.parked.push({ type: 'police', color: 0xffffff, x: x + 14, z: z + 8, h: 0 });
     if (type === 'dealer') { this.parked.push({ type: 'city', color: 0x37c8ff, x: x - 14, z: z + 8, h: 0 }); }
     if (type === 'workshop') this.parked.push({ type: 'van', color: 0xff8a1f, x: x + 14, z: z + 8, h: 0 });
   }
   plaza(x, z) {
     const g = new Geo(), e = new Geo();
-    g.box(x, 0, z, 9, .7, 9, 0xffffff).box(x, .7, z, 1.6, 4, 1.6, 0xffffff); e.box(x, .66, z, 8, .1, 8, 0x37d5ff).box(x, 4.7, z, 3, 3, 3, 0x19f0ff).box(x, 3.4, z, 2.4, .3, 2.4, 0xff3df2);
+    g.box(x, 0, z, 9, .7, 9, 0xffffff).box(x, .7, z, 1.6, 4, 1.6, 0xffffff); e.box(x, .66, z, 8, .1, 8, 0x0c6f96).box(x, 4.7, z, 2.4, 2.4, 2.4, 0x0fa0c0).box(x, 3.4, z, 2.4, .3, 2.4, 0xff3df2);
     this.solid(x, 0, z, 9, .7, 9); this.solid(x, 0, z, 1.6, 7, 1.6);
-    for (const a of [-1, 1]) for (const b of [-1, 1]) { treeInto(g, x + a * 13, z + b * 13, 1.1, [0xff9ad5, 0x4cd97b][(a + b) ? 1 : 0]); this.solid(x + a * 13, 0, z + b * 13, .6, 3, .6); g.box(x + a * 8, .4, z + b * 13, 3, .2, .9, 0xffb35c).box(x + a * 8, 0, z + b * 13, 2.4, .4, .5, 0x4a567c); this.solid(x + a * 8, 0, z + b * 13, 3, .6, .9); }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { palmInto(g, x + a * 13, z + b * 13, 1, a, e); this.solid(x + a * 13, 0, z + b * 13, .6, 3, .6); g.box(x + a * 8, .4, z + b * 13, 3, .2, .9, 0xffb35c).box(x + a * 8, 0, z + b * 13, 2.4, .4, .5, 0x4a567c); this.solid(x + a * 8, 0, z + b * 13, 3, .6, .9); }
     this.scene.add(group(g, e)); this.parked.push({ type: 'bike', color: 0xffc400, x: x + 16, z: z + 4, h: 0, free: true }, { type: 'city', color: 0x37ff9f, x: x - 16, z: z + 4, h: 0, free: true });
   }
   park(x, z) {
@@ -231,8 +243,7 @@ export class World {
 }
 export const canBuildAt = (t, x, z, r) => {
   const p = PIECES[t], w = (r % 2 ? p.d : p.w) / 2, d = (r % 2 ? p.w : p.d) / 2;
-  if (Math.abs(x) + w > 241 || Math.abs(z) + d > 141) return false;
   for (let i = 0; i <= COLS; i++) if (Math.abs(x - roadX(i)) < ROAD / 2 + w && Math.abs(z) < 131 + d) return false;
   for (let j = 0; j <= ROWS; j++) if (Math.abs(z - roadZ(j)) < ROAD / 2 + d && Math.abs(x) < 231 + w) return false;
-  return true;
+  const inn = (a, b) => isLand(a, b) && (z < 186 || z > 286); if (z > 128 && z < 152) return false; return inn(x - w, z - d) && inn(x + w, z + d) && inn(x - w, z + d) && inn(x + w, z - d) && Math.hypot(x - 40, z - 340) > 24 && Math.hypot(x + 25, z - 380) > 24;
 };

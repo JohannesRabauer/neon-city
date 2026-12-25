@@ -10,6 +10,8 @@ const FACES = [
 ];
 export const MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
 export const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });
+// Nur nachts sichtbar: erleuchtete Fenster und Lichtkegel (additiv).
+export const NIGHT = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
 // Sammelt viele Quader in einer einzigen Geometrie (= ein Zeichenaufruf).
 export class Geo {
@@ -33,6 +35,18 @@ export class Geo {
     this.quad([[x - a, y, z - b], [x - a, y, z + b], [x - a, y + h, z]], [-1, 0, 0], color);
     this.quad([[x - a, y, z - b], [x + a, y, z - b], [x + a, y, z + b], [x - a, y, z + b]], [0, -1, 0], color);
   }
+  // Gedrehter Quader: yaw um y, dann Neigung um die eigene x-Achse.
+  tilt(x, y, z, w, h, d, color, yaw, pitch = 0, roll = 0) {
+    const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), v = new THREE.Vector3();
+    for (const [nx, ny, nz, f] of FACES) { v.set(nx, ny, nz).applyMatrix4(m); const n = v.toArray(); this.quad(f.map(q => { v.set(q[0] * w / 2, (q[1] - .5) * h, q[2] * d / 2).applyMatrix4(m); return [v.x + x, v.y + y, v.z + z]; }), n, color); }
+    return this;
+  }
+  // Lichtfleck am Boden: innen farbig, außen schwarz (additiv = weicher Schein).
+  pool(x, y, z, rx, rz, color, k = 1) {
+    const s = this.p.length / 3; col.set(color); this.p.push(x, y, z); this.n.push(0, 1, 0); this.c.push(col.r * k, col.g * k, col.b * k);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; this.p.push(x + Math.cos(a) * rx, y, z + Math.sin(a) * rz); this.n.push(0, 1, 0); this.c.push(0, 0, 0); this.i.push(s, s + 1 + (i + 1) % 14, s + 1 + i); }
+    return this;
+  }
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
@@ -47,10 +61,11 @@ export class Geo {
     return m;
   }
 }
-export function group(lit, glow, shadow = true) {
+export function group(lit, glow, shadow = true, night = null) {
   const g = new THREE.Group();
   if (lit.p.length) g.add(lit.mesh(MAT, shadow));
   if (glow?.p.length) g.add(glow.mesh(GLOW));
+  if (night?.p.length) { const m = night.mesh(NIGHT); m.renderOrder = 2; g.add(m); }
   return g;
 }
 export function dispose(o) { o.removeFromParent(); o.traverse(m => m.geometry?.dispose()); }
@@ -69,6 +84,22 @@ function headTorso(g, shirt, skin, hat) {
   else g.box(0, 1.98, -.02, .54, .14, .52, hat).box(0, 1.7, -.23, .54, .3, .1, hat);
 }
 // Bewegliche Figur mit Armen und Beinen.
+const HATGEO = {
+  cap: (g, e) => g.box(0, 2.02, 0, .58, .2, .56, 0xff2f8f).box(0, 2.02, .4, .5, .06, .34, 0xff2f8f), shades: (g, e) => { g.box(0, 1.74, .27, .56, .16, .06, 0x15152a); e.box(0, 1.76, .31, .5, .07, .02, 0x19f0ff); },
+  mohawk: (g, e) => { for (let i = 0; i < 5; i++) e.box(0, 2.05, -.26 + i * .13, .1, .3 + (i % 2) * .1, .11, 0xff3df2); }, helmet: (g, e) => { g.box(0, 1.98, -.03, .66, .26, .66, 0xffffff).box(0, 1.5, -.3, .66, .5, .12, 0xffffff); e.box(0, 1.68, .3, .56, .24, .04, 0xffc45c); },
+  horns: (g, e) => { for (const s of [-1, 1]) e.box(s * .24, 2.1, 0, .12, .2, .12, 0xff2050).box(s * .3, 2.28, 0, .08, .2, .08, 0xff2050); }, halo: (g, e) => e.box(0, 2.42, .28, .6, .06, .08, 0xffe98a).box(0, 2.42, -.28, .6, .06, .08, 0xffe98a).box(.28, 2.42, 0, .08, .06, .6, 0xffe98a).box(-.28, 2.42, 0, .08, .06, .6, 0xffe98a),
+  crown: (g, e) => { g.box(0, 2.1, 0, .6, .16, .58, 0xffc400); for (const [a, b] of [[-.25, .24], [0, .24], [.25, .24], [-.25, -.24], [0, -.24], [.25, -.24]]) g.box(a, 2.26, b, .12, .18, .1, 0xffc400); e.box(0, 2.13, .3, .12, .12, .03, 0xff3df2); },
+};
+export function addHat(fig, hat) { const f = HATGEO[hat]; if (!f) return; const p = cached(`hat${hat}`, () => { const g = new Geo(), e = new Geo(); f(g, e); return [g.build(), e.build()]; }); if (p[0].attributes.position.count) fig.add(lit(p[0])); if (p[1].attributes.position.count) fig.add(new THREE.Mesh(p[1], GLOW)); }
+export function makeGun(k) {
+  const c = { bat: 0xff3df2, blaster: 0x19f0ff, smg: 0xff3df2, shot: 0xffd84d, laser: 0x37ff9f, boom: 0xff7a1f }[k];
+  const p = cached(`gun${k}`, () => { const g = new Geo(), e = new Geo(); if (k === 'bat') { g.box(0, -.75, .1, .1, .14, .3, 0x27304f); e.box(0, -.76, .75, .14, .14, 1.1, c); } else { const l = { blaster: .5, smg: .7, shot: .85, laser: 1.1, boom: 1 }[k], w = k === 'boom' ? .26 : .15; g.box(0, -.78, l / 2, w, w + .04, l, 0x33405f).box(0, -.92, .05, .1, .2, .14, 0x27304f); e.box(0, -.76, l + .02, w * .7, w * .7, .06, c).box(0, -.6, l * .45, .05, .05, l * .6, c); } return [g.build(), e.build()]; });
+  const o = new THREE.Group(); o.add(lit(p[0]), new THREE.Mesh(p[1], GLOW)); return o;
+}
+export function makeDrone(c) {
+  const p = cached(`drone${c}`, () => { const g = new Geo(), e = new Geo(); g.box(0, 0, 0, .9, .4, .9, 0x2b3358).box(0, .1, 0, 2.1, .1, .16, 0x44507a).box(0, .1, 0, .16, .1, 2.1, 0x44507a); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) e.box(a, .18, b, .55, .06, .55, c); e.box(0, .1, .46, .5, .16, .04, 0xff2050); return [g.build(), e.build()]; });
+  const o = new THREE.Group(); o.add(lit(p[0]), new THREE.Mesh(p[1], GLOW)); return o;
+}
 export function makeFigure(shirt, pants = 0x27304f, look = 0, police = false) {
   const g = new THREE.Group(), skin = SKIN[look % 5], hair = police ? 'police' : HAIR[(look >> 1) % 5];
   g.add(lit(cached(`b${shirt}|${skin}|${hair}`, () => { const q = new Geo(); headTorso(q, shirt, skin, hair); return q.build(); })));
@@ -78,6 +109,7 @@ export function makeFigure(shirt, pants = 0x27304f, look = 0, police = false) {
   };
   const la = limb(-.53, 1.48, shirt, skin, .24), ra = limb(.53, 1.48, shirt, skin, .24);
   const ll = limb(-.2, .75, pants, 0xf4f6ff, .34), rl = limb(.2, .75, pants, 0xf4f6ff, .34);
+  g.userData.arm = ra; g.userData.aim = () => { ra.rotation.x = -1.5; la.rotation.x = -1.2; };
   g.userData.pose = (phase, amp) => {
     const s = Math.sin(phase) * amp; ll.rotation.x = s; rl.rotation.x = -s; la.rotation.x = -s; ra.rotation.x = s;
   };
@@ -108,6 +140,16 @@ export function makeVehicle(type, color) {
       g.box(0, .5, 0, 1.7, .55, 4, color).box(0, 1.05, .2, 1.4, .6, 1.8, glass).box(0, 1.65, .1, 1.2, .1, 1.4, color).box(0, .7, -.6, 4.6, .16, 1.3, color).box(0, .95, -1.75, 1.6, .7, .2, color);
       for (const s of [-2.2, 2.2]) { g.box(s, .5, -.6, .7, .5, 1.6, dark); e.box(s, .4, -.6, .6, .1, 1.4, 0xff3df2).box(s, .6, -1.42, .5, .3, .05, cyan); }
       lights(.55, 2.02);
+    } else if (type === 'jet') {
+      g.box(0, .1, 0, .9, .5, 2.4, color).box(0, .6, -.4, .5, .25, 1, dark).box(0, .6, .6, .5, .5, .3, color).box(0, 1.08, .55, 1, .1, .1, dark); e.box(0, .2, -1.25, .5, .2, .06, cyan).box(0, .42, 0, .94, .08, 2.42, 0xff3df2);
+    } else if (type === 'boat') {
+      g.box(0, 0, -.4, 2.3, .8, 4.6, 0xffffff).box(0, .1, 2.3, 1.5, .7, 1.2, 0xffffff).box(0, .75, 1.3, 2, .5, .2, glass).box(0, .5, -.6, 1.6, .5, 1.2, color).box(0, .3, 0, 2.36, .2, 4, color); e.box(0, .15, -.4, 2.36, .1, 4.62, 0xff3df2).box(0, .2, -2.75, 1.4, .3, .06, cyan);
+    } else if (type === 'buggy') {
+      g.box(0, .5, 0, 1.7, .4, 3.2, color).box(0, .9, -.2, 1.3, .3, 1.2, dark); for (const a of [-.75, .75]) g.box(a, .9, .5, .1, .9, .1, 0xffffff).box(a, .9, -.9, .1, .9, .1, 0xffffff); g.box(0, 1.75, -.2, 1.65, .1, 1.6, 0xffffff); pads(1, 1.1, 0xffd84d); lights(.5, 1.62);
+    } else if (type === 'truck') {
+      g.box(0, .8, 0, 2.6, .9, 5, color).box(0, 1.7, .6, 2.2, .9, 1.8, glass).box(0, 2.6, .6, 2.2, .12, 1.8, color).box(0, 1.7, -1.6, 2.5, .3, 1.7, dark).box(0, .7, 2.6, 2.7, .7, .3, 0xffffff); pads(1.25, 1.6, 0xff7a1f); e.box(0, 2.75, 1.2, 1.8, .16, .16, 0xffffdd); lights(.9, 2.78, 1.2);
+    } else if (type === 'hyper') {
+      g.box(0, .35, 0, 2.1, .4, 4.7, color).box(0, .75, -.3, 1.5, .45, 2.1, 0x15152a).box(0, .75, -2.1, 2.2, .1, .5, color).box(0, .62, 1.6, 1.6, .15, 1.2, color); e.box(0, .52, 0, 2.14, .06, 4.72, 0xff3df2).box(0, 1.2, -.3, .1, .05, 2.1, cyan); pads(.98, 1.6, 0xff3df2); lights(.7, 2.37, .55);
     } else {
       const long = type === 'limo' ? 5.8 : 4.3, low = type === 'sport' ? .1 : 0;
       g.box(0, .42, 0, 2.05, .55 - low, long, color).box(0, .95 - low, -.25, 1.75, .6, long * .5, glass).box(0, 1.52 - low, -.3, 1.6, .1, long * .44, color);
@@ -116,9 +158,17 @@ export function makeVehicle(type, color) {
       if (type === 'limo') g.box(0, .97, long / 2 - .9, .2, .12, 1.3, 0xffd84d);
       if (type === 'police') { g.box(0, .5, 0, 2.08, .3, 1.9, 0x1a3fd0); e.box(-.4, 1.62, -.3, .6, .2, .3, 0xff2244).box(.4, 1.62, -.3, .6, .2, .3, 0x2a6bff); }
     }
-    return [g.build(), e.build()];
+    const n = new Geo(), under = { sport: 0xff3df2, hyper: 0xff3df2, limo: 0xffd84d, bike: 0xff3df2, police: 0x2a6bff, truck: 0xff7a1f }[type] || cyan;
+    n.pool(0, .04, 0, 2.5, 3.6, under, .75); if (type !== 'jet' && type !== 'boat') n.pool(0, .05, 7, 2.8, 5.2, 0xfff2c4, .5);
+    return [g.build(), e.build(), n.build()];
   });
-  const o = new THREE.Group(); o.add(lit(parts[0]), new THREE.Mesh(parts[1], GLOW)); return o;
+  const o = new THREE.Group(), n = new THREE.Mesh(parts[2], NIGHT); n.renderOrder = 2; o.add(lit(parts[0]), new THREE.Mesh(parts[1], GLOW), n); o.rotation.order = 'YXZ'; return o;
+}
+export function palmInto(g, x, z, s = 1, lean = 0, e = null) {
+  let px = x; const cols = [0xb98a5a, 0xa67a4c];
+  for (let i = 0; i < 6; i++) { px += lean * i * .09; g.box(px, i * 1.15 * s, z, (.5 - i * .035) * s, 1.18 * s, (.5 - i * .035) * s, cols[i % 2]); }
+  const y = 6.95 * s; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + x, c = i % 2 ? 0x2fc98a : 0x25b07c, S = Math.sin(a), C = Math.cos(a); g.tilt(px + S * .95 * s, y + .12, z + C * .95 * s, .6 * s, .12, 1.9 * s, c, a, .1).tilt(px + S * 2.5 * s, y - .42 * s, z + C * 2.5 * s, .5 * s, .1, 1.7 * s, c, a, .62); }
+  g.box(px, y - .4 * s, z, .7 * s, .5 * s, .7 * s, 0x8a5a3c); if (e) e.box(px - lean * .9, .5, z, .62 * s, .12, .62 * s, 0xff3df2).box(px - lean * .9, 1.4, z, .6 * s, .12, .6 * s, 0x19f0ff);
 }
 export function makeAnimal(kind, c) {
   return lit(cached(`a${kind}|${c}`, () => {
@@ -174,6 +224,16 @@ export function makePiece(t, c) {
   for (const [x, y, z, w, h, d, k, , glow] of pieceBoxes(t, c)) (glow ? e : g).box(x, y, z, w, h, d, k);
   return group(g, e);
 }
+// Leuchtschild als Fläche (nicht als Sprite), z. B. für Fassaden.
+export function neonSign(text, color, h, vertical = false) {
+  if (typeof document === 'undefined') return new THREE.Object3D();
+  const c = document.createElement('canvas'), x = c.getContext('2d'), F = '900 84px "Trebuchet MS",system-ui,sans-serif', ch = [...text]; x.font = F;
+  if (vertical) { c.width = 128; c.height = ch.length * 92 + 30; } else { c.width = Math.ceil(x.measureText(text).width) + 60; c.height = 128; }
+  x.font = F; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; const css = '#' + new THREE.Color(color).getHexString();
+  for (const [w, s, b] of [[10, css, 26], [3, '#fff', 0]]) { x.lineWidth = w; x.strokeStyle = s; x.shadowColor = css; x.shadowBlur = b; if (vertical) ch.forEach((q, i) => x.strokeText(q, 64, 62 + i * 92)); else x.strokeText(text, c.width / 2, 68); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(c.width / c.height * h, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.userData.sign = true; SIGNS.push(m.material); return m;
+}
+export const SIGNS = [];
 export function label(text, color = '#fff', bg = 'rgba(12,18,50,.75)', scale = 1) {
   if (typeof document === 'undefined') return new THREE.Object3D();
   const c = document.createElement('canvas'), x = c.getContext('2d'), f = 'bold 44px system-ui,sans-serif';

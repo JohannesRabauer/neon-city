@@ -1,12 +1,17 @@
 // Reine Spielregeln und Stadtplan - ohne Grafik, damit alles testbar bleibt.
+import * as D from './data.js';
 export const P = 50, ROAD = 12, BLOCK = 38, COLS = 9, ROWS = 5;
-export const LIMIT_X = 243, LIMIT_Z = 143, MAX_PLAYERS = 5, MAX_BUILDS = 300;
+export const WORLD = { x0: -330, x1: 330, z0: -215, z1: 470 }, START = { x: 0, z: 136 }, MAX_PLAYERS = 5, MAX_BUILDS = 300;
 export const blockX = c => (c - 4) * P, blockZ = r => (r - 2) * P;
 export const roadX = i => (i - 4.5) * P, roadZ = j => (j - 2.5) * P;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
 export const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
+// Landflächen als Rechtecke [x0,x1,z0,z1]; alles andere ist Wasser.
+export const LAND = [[-248, 248, -148, 186], [66, 84, 186, 240], [52, 98, 236, 272], [-32, -18, 186, 285], [-130, 80, 285, 420], [-113, -105, 186, 206], [200, 222, 290, 312], [-290, -268, 20, 42], [-206, -184, 329, 351], [119, 141, -198, -176]];
+export const isLand = (x, z) => LAND.some(r => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3]);
+export const baseHeight = (x, z) => (isLand(x, z) ? 0 : -1.25);
 export function onRoad(x, z, margin = 0) {
   const half = ROAD / 2 + margin;
   if (Math.abs(x) > 225 + half || Math.abs(z) > 125 + half) return false;
@@ -15,6 +20,10 @@ export function onRoad(x, z, margin = 0) {
   return false;
 }
 export function districtName(x, z) {
+  if (z > 285 && z < 421 && x > -131 && x < 81) return 'Volt Island';
+  if (z > 186 && x > 50 && x < 100 && z < 273) return 'Neon-Pier';
+  if (z > 186 && x > -33 && x < -17 && z < 286) return 'Sunset Bridge';
+  if (!isLand(x, z)) return 'Neonmeer'; if (z > 131 && z < 187) return 'Ocean Drive';
   if (Math.abs(x) > 231 || Math.abs(z) > 131) return 'Küste';
   return x < -75 ? 'Rostviertel' : x < 75 ? 'Stadtzentrum' : 'Goldhügel';
 }
@@ -38,11 +47,16 @@ export function rng(seed) {
 
 export const VEHICLES = {
   city:   { name: 'Stadtflitzer', price: 900,   max: 22, acc: 12, turn: 2.1, r: 1.15, len: 1.3 },
-  bike:   { name: 'Hoverbike',    price: 1400,  max: 31, acc: 20, turn: 2.6, r: 0.7,  len: 0.7 },
-  van:    { name: 'Cargo-Van',    price: 1800,  max: 19, acc: 9,  turn: 1.7, r: 1.3,  len: 1.7 },
-  sport:  { name: 'Neon GT',      price: 6000,  max: 39, acc: 24, turn: 2.2, r: 1.15, len: 1.4 },
-  limo:   { name: 'Royal 4000',   price: 9000,  max: 32, acc: 16, turn: 1.7, r: 1.25, len: 2.1 },
-  flyer:  { name: 'Skyglider (fliegt!)', price: 16000, max: 36, acc: 18, turn: 2.0, r: 1.4, len: 1.4, fly: true },
+  bike:   { name: 'Hoverbike',    price: 1400, lvl: 2,  max: 31, acc: 20, turn: 2.6, r: 0.7,  len: 0.7 },
+  van:    { name: 'Cargo-Van',    price: 1800, lvl: 2,  max: 19, acc: 9,  turn: 1.7, r: 1.3,  len: 1.7 },
+  sport:  { name: 'Neon GT',      price: 6000, lvl: 5,  max: 39, acc: 24, turn: 2.2, r: 1.15, len: 1.4 },
+  limo:   { name: 'Royal 4000',   price: 9000, lvl: 8,  max: 32, acc: 16, turn: 1.7, r: 1.25, len: 2.1 },
+  flyer:  { name: 'Skyglider (fliegt!)', price: 16000, lvl: 10, max: 36, acc: 18, turn: 2.0, r: 1.4, len: 1.4, fly: true },
+  buggy:  { name: 'Strandbuggy',  price: 3200, lvl: 3,  max: 30, acc: 21, turn: 2.5, r: 1.1,  len: 1.1 },
+  truck:  { name: 'Titan-Truck',  price: 24000, lvl: 12, max: 27, acc: 15, turn: 1.6, r: 1.5,  len: 2,   tough: .35 },
+  hyper:  { name: 'Hyperion X',   price: 65000, lvl: 20, max: 50, acc: 34, turn: 2.3, r: 1.15, len: 1.5 },
+  jet:    { name: 'Jetski',       price: 2200, lvl: 3,  max: 30, acc: 18, turn: 2.4, r: .8,   len: .8,  boat: true },
+  boat:   { name: 'Speedboot',    price: 12000, lvl: 7, max: 42, acc: 20, turn: 1.7, r: 1.4,  len: 2.2, boat: true },
   police: { name: 'Polizeiwagen', price: 0,     max: 31, acc: 18, turn: 2.3, r: 1.2,  len: 1.4 },
 };
 export const ITEMS = {
@@ -53,11 +67,11 @@ export const ITEMS = {
   emp:    { name: 'EMP-Blitz',      price: 150,  desc: 'Legt nahe Polizei 8 s lahm. Taste Q.', stack: true },
 };
 export const LOOT = [
-  { name: 'Holo-Gemälde', value: 420, time: 1.6 },
-  { name: 'Goldstatue',   value: 550, time: 2 },
-  { name: 'Diamantkette', value: 700, time: 2.2 },
-  { name: 'Quantenkonsole', value: 320, time: 1.2 },
-  { name: 'Tresorinhalt', value: 1300, time: 4.5 },
+  { name: 'Holo-Gemälde', value: 160, time: 1.6 },
+  { name: 'Goldstatue',   value: 220, time: 2 },
+  { name: 'Diamantkette', value: 300, time: 2.2 },
+  { name: 'Quantenkonsole', value: 120, time: 1.2 },
+  { name: 'Tresorinhalt', value: 650, time: 4.5 },
 ];
 export const PROJECT = [
   { cost: 400,  name: 'Frische Farbe',      desc: 'Häuser reparieren und bunt streichen', rep: 10 },
@@ -79,7 +93,7 @@ export const PIECES = {
   fence: { name: 'Zaun', icon: '🚧', cost: 8, w: 4, d: 0.3, h: 1.1 },
   statue:{ name: 'Statue', icon: '🗿', cost: 200, w: 1.4, d: 1.4, h: 3.4 },
 };
-export const bagSize = s => (s.items.bag ? 15 : 6);
+export const bagSize = s => (s.items.bag ? 15 : 6) + (s.skills?.thief || 0) * 2;
 export const lootValue = bag => bag.reduce((s, i) => s + LOOT[i].value, 0);
 export const housePrice = b => (b.kind === 'villa' ? 9000 + (b.n % 5) * 1500 : 600 + (b.n % 6) * 80);
 export const houseRent = b => (b.kind === 'villa' ? 180 : 25);
@@ -87,7 +101,7 @@ export const sellPrice = p => Math.floor(p * 0.7);
 export const fine = (stars, money) => Math.min(money, 100 * stars);
 export const jobPay = d => Math.round((60 + d * 0.9) / 5) * 5;
 export function title(rep) {
-  if (rep >= 150) return 'Legende der Stadt';
+  if (rep >= 400) return 'Legende der Stadt'; if (rep >= 150) return 'Volksheld';
   if (rep >= 60) return 'Held des Rostviertels';
   if (rep >= 15) return 'Guter Nachbar';
   if (rep > -15) return 'Unbekannt';
@@ -98,7 +112,8 @@ export function title(rep) {
 export const newWorldState = () => ({ builds: [], owners: {}, levels: {} });
 export const newPlayer = () => ({
   pid: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), name: 'Spieler', money: 250, rep: 0,
-  bag: [], items: {}, cars: [], pet: null, shirt: 0x00b8d9, x: 0, z: 14,
+  bag: [], items: {}, cars: [], pet: null, shirt: 0x00b8d9, x: START.x, z: START.z,
+  xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, chips: [], fish: {}, hi: {}, goals: [], tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, daily: '',
 });
 
 // --- Prüfung von Netzwerkdaten: nur gültige, begrenzte Werte kommen ins Spiel. ---
@@ -108,8 +123,8 @@ const id = v => typeof v === 'string' && /^[\w-]{1,24}$/.test(v);
 const house = v => typeof v === 'string' && /^h\d{1,3}$/.test(v), block = v => typeof v === 'string' && /^\d,\d$/.test(v);
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const cleanName = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Spieler';
-export const cleanPiece = p => (p && id(p.id) && has(PIECES, p.t) && num(p.x, LIMIT_X) && num(p.y, 60) && p.y >= 0
-  && num(p.z, LIMIT_Z) && int(p.r, 0, 3) && int(p.c, 0, 0xffffff) && id(p.o))
+export const cleanPiece = p => (p && id(p.id) && has(PIECES, p.t) && num(p.x) && num(p.z) && isLand(p.x, p.z) && num(p.y, 60) && p.y >= 0
+  && int(p.r, 0, 3) && int(p.c, 0, 0xffffff) && id(p.o))
   ? { id: p.id, t: p.t, x: p.x, y: p.y, z: p.z, r: p.r, c: p.c, o: p.o } : null;
 
 export function cleanEvent(e) {
@@ -129,7 +144,7 @@ export function cleanState(s) {
   if (!s || !num(s.x) || !num(s.y) || !num(s.z) || !num(s.h)) return null;
   return {
     x: s.x, y: s.y, z: s.z, h: s.h, w: int(s.w, 0, 5) ? s.w : 0, c: int(s.c, 0, 0xffffff) ? s.c : 0x00b8d9,
-    v: has(VEHICLES, s.v) ? s.v : null, vc: int(s.vc, 0, 0xffffff) ? s.vc : 0xffffff,
+    v: has(VEHICLES, s.v) ? s.v : null, vc: int(s.vc, 0, 0xffffff) ? s.vc : 0xffffff, k: has(D.HATS, s.k) ? s.k : 'none',
   };
 }
 export function cleanWorld(w) {
@@ -153,6 +168,15 @@ export function cleanPlayer(p) {
     .map(c => ({ type: c.type, color: c.color, turbo: !!c.turbo, hp: num(c.hp, 100) ? Math.max(0, c.hp) : 100 }));
   if (['dog', 'cat', 'robo'].includes(p.pet)) d.pet = p.pet;
   if (int(p.shirt, 0, 0xffffff)) d.shirt = p.shirt;
-  if (num(p.x, LIMIT_X) && num(p.z, LIMIT_Z)) { d.x = p.x; d.z = p.z; }
+  if (num(p.x) && num(p.z) && isLand(p.x, p.z)) { d.x = p.x; d.z = p.z; }
+  const nums = (src, keys, a, b, whole = true) => Object.fromEntries(keys.filter(k => src && Object.hasOwn(src, k) && num(src[k], 1e12) && src[k] >= a && src[k] <= b && (!whole || Number.isInteger(src[k]))).map(k => [k, src[k]]));
+  if (num(p.xp, 1e9)) d.xp = Math.max(0, Math.floor(p.xp));
+  d.skills = nums(p.skills, Object.keys(D.SKILLS), 1, 5); d.weapons = { bat: 1, ...nums(p.weapons, Object.keys(D.WEAPONS), 1, 5) }; if (d.weapons[p.weapon]) d.weapon = p.weapon;
+  d.stats = nums(p.stats, Object.keys(D.ACH), 0, 1e12, false); d.ach = nums(p.ach, Object.keys(D.ACH), 1, 3); d.races = nums(p.races, Object.keys(D.RACES), 1, 3); d.best = nums(p.best, Object.keys(D.RACES), 1, 1e4, false);
+  d.miss = nums(p.miss, Object.keys(D.MISSIONS), 0, 6); d.turfs = nums(p.turfs, Object.keys(D.TURFS), 1, 1); d.biz = nums(p.biz, Object.keys(D.BIZ), 1, 10); d.hi = nums(p.hi, ['snake', 'brick', 'stars', 'dance'], 0, 1e9);
+  d.fish = nums(p.fish, D.FISH.map(f => f[0]), 1, 1e6); if (Array.isArray(p.chips)) d.chips = [...new Set(p.chips.filter(i => int(i, 0, 59)))];
+  if (Array.isArray(p.goals)) d.goals = p.goals.filter(g => g && D.GOALS.some(q => q[0] === g.k) && num(g.n, 1e9) && g.n > 0 && num(g.b, 1e12)).slice(0, 3).map(g => ({ k: g.k, n: g.n, b: g.b }));
+  if (int(p.tut, 0, 99)) d.tut = p.tut; if (Array.isArray(p.hats)) d.hats = p.hats.filter(h => has(D.HATS, h)).slice(0, 20); if (has(D.HATS, p.hat)) d.hat = p.hat;
+  if (num(p.tod, 24) && p.tod >= 0) d.tod = p.tod; if (int(p.arena, 0, 9999)) d.arena = p.arena; if (int(p.station, 0, 3)) d.station = p.station; if (int(p.gfx, 0, 2)) d.gfx = p.gfx; if (typeof p.daily === 'string') d.daily = p.daily.slice(0, 10);
   return d;
 }

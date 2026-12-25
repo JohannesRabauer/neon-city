@@ -1,5 +1,5 @@
 // Verkehr, Passanten, Tiere und Polizei. Läuft bei jedem Spieler lokal.
-import { VEHICLES, COLS, ROWS, blockX, blockZ, roadX, roadZ, clamp, dist, wrapAngle, nearestNode, nextNode } from './logic.js';
+import { VEHICLES, WORLD, COLS, ROWS, blockX, blockZ, roadX, roadZ, clamp, dist, wrapAngle, nearestNode, nextNode, isLand } from './logic.js';
 import { makeFigure, makeVehicle, makeAnimal } from './models.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
@@ -8,32 +8,41 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export class Vehicle {
   constructor(g, type, color, x, z, h, o = {}) {
-    Object.assign(this, { type, color, x, y: 0, z, h, v: 0, vy: 0, hp: 100, turbo: false, own: null, ai: null, stun: 0, crash: 0 }, o);
-    this.spec = VEHICLES[type]; this.mesh = makeVehicle(type, color); g.scene.add(this.mesh); this.place(0);
+    Object.assign(this, { type, color, x, y: 0, z, h, v: 0, vy: 0, hp: 100, turbo: false, own: null, ai: null, stun: 0, crash: 0, mh: h, slip: 0, air: 0, up: 0, tilt: 0 }, o);
+    this.spec = VEHICLES[type]; this.mesh = makeVehicle(type, color); g.scene.add(this.mesh); if (this.spec.boat) this.y = -.95; this.place(0);
   }
   paint(g, color) { this.color = color; this.mesh.removeFromParent(); this.mesh = makeVehicle(this.type, color); g.scene.add(this.mesh); this.place(0); }
-  place(t) { this.mesh.position.set(this.x, this.y + Math.sin(t * 3 + this.x) * .04 + .05, this.z); this.mesh.rotation.y = this.h; }
+  place(t) { this.mesh.position.set(this.x, this.y + Math.sin(t * 3 + this.x) * .04 + .05, this.z); this.mesh.rotation.y = this.h; this.mesh.rotation.x = this.tilt; this.mesh.rotation.z = clamp(wrapAngle(this.h - this.mh) * .25, -.2, .2); }
   // Arcade-Fahrphysik. Rückgabe: Stärke eines Aufpralls.
-  drive(col, gas, steer, dt, lift = 0) {
-    const s = this.spec, max = s.max * (this.turbo ? 1.2 : 1) * (this.hp <= 0 ? .35 : 1);
-    if (gas) this.v += gas * s.acc * (gas * this.v < 0 ? 2.4 : 1) * dt; else this.v -= this.v * Math.min(1, 1.1 * dt);
-    this.v = clamp(this.v, -max * .4, max); if (!gas && Math.abs(this.v) < .3) this.v = 0;
-    this.h = wrapAngle(this.h - steer * s.turn * dt * clamp(Math.abs(this.v) / 7, 0, 1) * (this.v < 0 ? -1 : 1));
-    let impact = 0; const n = Math.max(1, Math.ceil(Math.abs(this.v) * dt / .6)), sx = Math.sin(this.h), cz = Math.cos(this.h);
+  drive(col, gas, steer, dt, lift = 0, hand = false, nitro = false) {
+    const s = this.spec, max = s.max * (this.turbo ? 1.2 : 1) * (this.hp <= 0 ? .35 : 1) * (nitro ? 1.35 : 1), px = this.x, pz = this.z; if (nitro && gas >= 0) gas = 1;
+    if (gas) this.v += gas * s.acc * (nitro ? 2 : 1) * (gas * this.v < 0 ? 2.4 : 1) * dt; else this.v -= this.v * Math.min(1, 1.1 * dt);
+    if (this.v > max) this.v = Math.max(max, this.v - 14 * dt); this.v = Math.max(this.v, -max * .4); if (hand) this.v -= this.v * .55 * dt; if (!gas && Math.abs(this.v) < .3) this.v = 0;
+    this.h = wrapAngle(this.h - steer * s.turn * (hand ? 1.45 : 1) * dt * clamp(Math.abs(this.v) / 7, 0, 1) * (this.v < 0 ? -1 : 1));
+    const miss = wrapAngle(this.h - this.mh); this.mh = Math.abs(this.v) < 4 ? this.h : wrapAngle(this.mh + miss * Math.min(1, (hand ? 1.5 : s.boat ? 3 : this.slip > .3 ? 3.2 : 9) * dt)); this.slip = Math.abs(wrapAngle(this.h - this.mh)); if (this.slip > 1.2) this.v -= this.v * .8 * dt;
+    const mx = Math.sin(this.mh), mz = Math.cos(this.mh); let impact = 0; const n = Math.max(1, Math.ceil(Math.abs(this.v) * dt / .6)), sx = Math.sin(this.h), cz = Math.cos(this.h);
     for (let i = 0; i < n; i++) {
-      this.x += sx * this.v * dt / n; this.z += cz * this.v * dt / n;
+      this.x += mx * this.v * dt / n; this.z += mz * this.v * dt / n;
       for (const e of [1, -1]) {
         const ox = sx * s.len * e, oz = cz * s.len * e, p = { x: this.x + ox, z: this.z + oz }, ax = p.x, az = p.z;
         if (!col.push(p, s.r, this.y + .6, this.y + 1.5)) continue;
-        const dx = p.x - ax, dz = p.z - az, along = Math.abs(dx * sx + dz * cz) / (Math.hypot(dx, dz) || 1); this.x += dx; this.z += dz;
-        if (along > .35 && Math.sign(dx * sx + dz * cz) === -Math.sign(this.v)) { impact = Math.max(impact, Math.abs(this.v) * along); this.v *= along > .7 ? -.25 : .7; } else this.v *= .985;
+        const dx = p.x - ax, dz = p.z - az, along = Math.abs(dx * mx + dz * mz) / (Math.hypot(dx, dz) || 1); this.x += dx; this.z += dz;
+        if (along > .35 && Math.sign(dx * mx + dz * mz) === -Math.sign(this.v)) { impact = Math.max(impact, Math.abs(this.v) * along); this.v *= along > .7 ? -.25 : .7; } else this.v *= .985;
       }
     }
-    this.x = clamp(this.x, -241, 241); this.z = clamp(this.z, -141, 141); this.settle(col, dt, lift); return impact;
+    this.x = clamp(this.x, WORLD.x0, WORLD.x1); this.z = clamp(this.z, WORLD.z0, WORLD.z1);
+    if (s.boat ? isLand(this.x, this.z) : this.ai && !isLand(this.x, this.z)) { this.x = px; this.z = pz; if (Math.abs(this.v) > 9) impact = Math.max(impact, Math.abs(this.v) * .7); this.v *= -.35; this.mh = this.h; }
+    this.settle(col, dt, lift); return impact;
   }
   settle(col, dt, lift = 0) {
-    const gr = col.ground(this.x, this.z, .5, this.y + .7);
-    if (this.spec.fly && lift !== null) { this.vy += (lift * 13 - this.vy) * Math.min(1, 5 * dt); const c = col.ceiling(this.x, this.z, 1, this.y + 1.5); if (this.vy > 0 && this.y + 2 > c) this.vy = 0; } else this.vy = this.y > gr ? Math.max(this.spec.fly ? -5 : -30, this.vy - 25 * dt) : 0;
+    if (this.spec.boat) { this.y = -.95; this.tilt = -this.v * .004; return; }
+    let gr = col.ground(this.x, this.z, .5, this.y + .75); const slope = col.slope; if (this.spec.fly) gr = Math.max(gr, -.5);
+    if (this.spec.fly && lift !== null) { this.vy += (lift * 13 - this.vy) * Math.min(1, 5 * dt); const c = col.ceiling(this.x, this.z, 1, this.y + 1.5); if (this.vy > 0 && this.y + 2 > c) this.vy = 0; } else {
+      if (this.y <= gr + .03 || (slope && this.vy <= 0 && this.y - gr < .5)) { // am Boden: Schwung der Rampe merken
+        this.up = slope && gr > this.y ? Math.min(15, (gr - this.y) / (dt || 1)) : slope ? this.up * .9 : this.up * .5; this.y = Math.max(gr, slope ? gr : this.y); this.vy = 0; this.air = 0; this.tilt += ((slope ? -Math.atan2(this.up, Math.max(4, Math.abs(this.v))) : 0) - this.tilt) * Math.min(1, 10 * dt); return;
+      }
+      if (this.vy === 0 && this.up > 1) { this.vy = this.up; this.up = 0; } this.air += dt; this.vy = Math.max(this.spec.fly ? -5 : -32, this.vy - 22 * dt); this.tilt = clamp(-this.vy * .025, -.4, .4);
+    }
     this.y = clamp(this.y + this.vy * dt, gr, 95); if (this.y === gr && this.vy < 0) this.vy = 0;
   }
   // Fährt auf einen Punkt zu (Polizei).
@@ -46,7 +55,7 @@ export class Vehicle {
 
 export class Actors {
   constructor(g, mobile) {
-    this.g = g; this.cars = []; this.peds = []; this.animals = []; this.cops = []; this.units = []; this.spawnT = 0; this.stars = 0; this.lost = 0; this.known = null; this.bust = 0; this.seen = false;
+    this.g = g; this.nearT = new Map(); this.cars = []; this.peds = []; this.animals = []; this.cops = []; this.units = []; this.spawnT = 0; this.stars = 0; this.lost = 0; this.known = null; this.bust = 0; this.seen = false;
     for (const p of g.world.parked) this.cars.push(new Vehicle(g, p.type, p.color, p.x, p.z, p.h, { free: p.free }));
     for (let i = 0; i < (mobile ? 13 : 20); i++) this.addTraffic(i % 9 === 4 ? 'police' : pick(['city', 'city', 'van', 'sport', 'bike', 'limo']));
     for (let i = 0; i < (mobile ? 24 : 42); i++) this.addPed();
@@ -72,10 +81,18 @@ export class Actors {
   update(dt, t) {
     const { pl, car, world } = this.g, px = pl.x, pz = pl.z;
     for (const v of this.cars) {
-      if (v !== car) { if (v.ai?.mode === 'traffic') this.traffic(v, dt); else if (!v.ai) { v.v ? v.drive(world.col, 0, 0, dt, null) : v.y > 0 && v.settle(world.col, dt, null); } }
+      if (v !== car) { if (v.ai?.mode === 'traffic') this.traffic(v, dt); else if (v.ai?.mode === 'flee') this.flee(v, dt); else if (!v.ai) { v.v ? v.drive(world.col, 0, 0, dt, null) : v.y > 0 && v.settle(world.col, dt, null); } }
       v.crash = Math.max(0, v.crash - dt); v.mesh.visible = v === car || dist(v.x, v.z, px, pz) < 170; v.place(t);
     }
-    this.collide(); this.people(dt); this.beasts(dt, t); this.police(dt);
+    this.collide(); this.near(); this.people(dt); this.beasts(dt, t); this.police(dt);
+  }
+  // Knappes Vorbeifahren gibt Punkte
+  near() { const { car } = this.g; if (!car || Math.abs(car.v) < 15 || car.y > 1) return; for (const v of this.cars) if (v !== car && v.ai && Math.abs(v.v) > 2) { const d = dist(v.x, v.z, car.x, car.z), t = this.nearT.get(v) || 0; if (d < 4.1 && this.g.time - t > 4) { this.nearT.set(v, this.g.time); if (!car.crash) this.g.nearMiss(); } } }
+  // Flüchtendes Fahrzeug: folgt den Straßen, aber schnell
+  flee(v, dt) {
+    const a = v.ai, w = { x: roadX(a.i), z: roadZ(a.j) }, d = dist(v.x, v.z, w.x, w.z), { pl } = this.g; if (v.stun > 0) { v.stun -= dt; v.v *= .95; }
+    if (d < 5) { const o = DIRS.filter(([x, z]) => !(x === -a.dx && z === -a.dz) && a.i + x >= 0 && a.i + x <= COLS && a.j + z >= 0 && a.j + z <= ROWS).sort((p, q) => dist(roadX(a.i + q[0]), roadZ(a.j + q[1]), pl.x, pl.z) - dist(roadX(a.i + p[0]), roadZ(a.j + p[1]), pl.x, pl.z)); [a.dx, a.dz] = Math.random() < .7 ? o[0] : pick(o); a.i += a.dx; a.j += a.dz; return; }
+    const ox = v.x, oz = v.z; if (v.stun <= 0) v.seek(this.g.world.col, w.x, w.z, dt, a.top * (dist(v.x, v.z, pl.x, pl.z) > 70 ? .72 : 1)); v.vx = (v.x - ox) / (dt || 1); v.vz = (v.z - oz) / (dt || 1);
   }
   traffic(v, dt) {
     const a = v.ai, w = this.lane(a), d = dist(v.x, v.z, w.x, w.z), { pl, car } = this.g;
@@ -105,6 +122,7 @@ export class Actors {
       const nx = dx / d, nz = dz / d, o = min - d, ai = !a.ai, hit = (a.v * Math.sin(a.h) - b.v * Math.sin(b.h)) * nx + (a.v * Math.cos(a.h) - b.v * Math.cos(b.h)) * nz;
       b.x += nx * o * (ai ? .6 : 1); b.z += nz * o * (ai ? .6 : 1); if (ai) { a.x -= nx * o * .4; a.z -= nz * o * .4; }
       if (!b.ai) { const p = { x: b.x, z: b.z }; g.world.col.push(p, b.spec.r, b.y + .6, b.y + 1.5); b.x = p.x; b.z = p.z; }
+      if (b === g.q.prey && a === car && hit > 3 && !b.crash) { b.crash = .5; g.q.hitPrey(hit * 7); }
       if (hit > 5) { if (ai) a.v *= .55; if (b.ai?.mode === 'traffic') b.stun = 1.6; else b.v = clamp(b.v + hit * .3, -12, 12); if (car && (a === car || b === car) && !car.crash) { car.crash = .8; g.damage(hit); if (a === car && b.type === 'police') g.crime(1, 'Polizeiauto gerammt!'); } }
     }
   }
@@ -140,6 +158,9 @@ export class Actors {
     }
   }
 
+  drop(v) { const i = this.cars.indexOf(v); if (i >= 0) this.cars.splice(i, 1); v.mesh.removeFromParent(); }
+  relocate(v) { const a = v.ai; a.i = 1 + Math.floor(rand(0, COLS)); a.j = Math.floor(rand(0, ROWS + 1)); a.dx = 1; a.dz = 0; a.leg = 1; const w = this.lane(a); v.x = w.x - rand(4, 36); v.z = w.z; v.h = Math.PI / 2; }
+
   // --- Polizei ---
   wanted(n) { if (!this.stars) this.spawnT = 4.5; this.stars = clamp(this.stars + n, 0, 5); this.lost = 0; this.known = { x: this.g.pl.x, z: this.g.pl.z }; }
   clear() { this.stars = 0; this.lost = 0; this.bust = 0; }
@@ -154,8 +175,10 @@ export class Actors {
   }
   police(dt) {
     const g = this.g, { pl, car, world } = g, T = this.known || pl; this.spawnT -= dt;
-    if (this.stars && this.spawnT < 0 && this.units.length < this.stars) { this.spawnT = 5; this.spawnUnit(); }
-    let seen = false, grab = false;
+    if (this.stars && this.spawnT < 0 && this.units.length < this.stars && this.onGrid()) { this.spawnT = 5; this.spawnUnit(); }
+    // Ab drei Sternen oder abseits der Straßen kommen Polizeidrohnen
+    const dr = g.fight.list.filter(e => e.cop), want = this.stars ? Math.max(0, this.stars - 2) + (this.onGrid() && pl.y < 7 ? 0 : 1 + (this.stars >> 1)) : 0; if (!this.stars) dr.forEach(e => g.fight.remove(e)); else if (dr.length < want && (this.droneT = (this.droneT ?? 3) - dt) < 0) { this.droneT = 5; const a = rand(0, 6.28), e = g.fight.spawn('drone', pl.x, pl.z, 1 + this.stars * 1.4, { cop: true }); e.x = pl.x + Math.sin(a) * 50; e.z = pl.z + Math.cos(a) * 50; e.y = pl.y + 14; }
+    let seen = dr.some(e => dist(e.x, e.z, pl.x, pl.z) < 40 && !g.inside), grab = false;
     for (const u of [...this.units, ...this.cops]) if (this.stars && this.sees(u, u.fig ? 26 : 38)) seen = true;
     this.seen = seen; if (seen) this.known = { x: pl.x, z: pl.z };
     for (const v of [...this.units]) {
@@ -167,7 +190,7 @@ export class Actors {
       if (foot && Math.abs(v.v) < 9) { v.v *= .9; if (Math.abs(v.v) < 2) this.dismount(v); continue; }
       if (foot) { v.drive(world.col, -1, 0, dt); continue; }
       const x = v.x, z = v.z;
-      if (car && d < 34 && this.sees(v, 34)) v.seek(world.col, pl.x, pl.z, dt, d < 10 ? Math.abs(car.v) + 1.5 : 20 + this.stars * 2.2); else this.nav(v, T, dt, 20 + this.stars * 2.2);
+      if (car && d < 34 && isLand(pl.x, pl.z) && this.sees(v, 34)) v.seek(world.col, pl.x, pl.z, dt, d < 10 ? Math.abs(car.v) + 1.5 : 20 + this.stars * 2.2); else this.nav(v, T, dt, 20 + this.stars * 2.2);
       a.stuck = dist(x, z, v.x, v.z) < 1.2 * dt && d > 9 ? a.stuck + dt : 0; if (a.stuck > 4 || a.age > 240) { if (d > 30) this.removeUnit(v); else if (!car || d < 26) this.dismount(v); else a.stuck = 0; }
       if (car && car.y < 2 && Math.abs(car.v) < 2.5 && d < 6.5) grab = true;
     }
@@ -176,17 +199,19 @@ export class Actors {
       if (!this.stars) { c.gone = (c.gone || 0) + dt; if (c.gone > 5) { this.removeCop(c); continue; } } else c.gone = 0;
       const to = this.stars ? this.route(c, T) : c.car || c, d = dist(c.x, c.z, to.x, to.z), pd = dist(c.x, c.z, pl.x, pl.z), ox = c.x, oz = c.z;
       if (d > .5) {
-        c.side = Math.max(0, (c.side || 0) - dt); c.h = Math.atan2(to.x - c.x, to.z - c.z) + (c.side ? c.turn * 1.35 : 0); const s = Math.min(d, 6.4 * dt); c.x += Math.sin(c.h) * s; c.z += Math.cos(c.h) * s; world.col.push(c, .4, c.y + .5, c.y + 1.8);
+        c.side = Math.max(0, (c.side || 0) - dt); c.h = Math.atan2(to.x - c.x, to.z - c.z) + (c.side ? c.turn * 1.35 : 0); const s = Math.min(d, 6.4 * dt); c.x += Math.sin(c.h) * s; c.z += Math.cos(c.h) * s; world.col.push(c, .4, c.y + .5, c.y + 1.8); if (!isLand(c.x, c.z)) { c.x = ox; c.z = oz; }
         if (dist(ox, oz, c.x, c.z) < s * .35) { c.st = (c.st || 0) + dt; if (c.st > .25) { c.turn = c.side ? -c.turn : (c.turn || pick([-1, 1])); c.side = rand(.8, 1.9); c.st = 0; } } else c.st = 0; c.ph += dt * 12;
       }
       const gr = world.col.ground(c.x, c.z, .3, c.y + .6); c.y += (gr - c.y) * Math.min(1, 10 * dt);
       c.fig.position.set(c.x, c.y + .05, c.z); c.fig.rotation.y = c.h; c.fig.userData.pose(c.ph, d > .5 ? .8 : 0);
+      if (this.stars > 3 && pd < 18 && pd > 4 && (c.shot = (c.shot || rand(0, 2)) - dt) < 0 && this.sees(c, 18)) { c.shot = rand(1.6, 2.6); g.fight.shoot(c.x, c.y + 1.3, c.z, pl.x, pl.y + 1.1, pl.z, 24, 5 + this.stars, 0x2a6bff); }
       if (this.stars && pd < 1.9 && Math.abs(pl.y - c.y) < 1.6 && (!car || Math.abs(car.v) < 3)) grab = true;
     }
     this.bust = grab && this.stars ? this.bust + dt : Math.max(0, this.bust - dt * 2);
     if (this.bust > (car ? 3 : 1.3)) { this.bust = 0; g.busted(); return; }
-    if (this.stars) { this.lost = seen ? 0 : this.lost + dt * (g.home() ? 2.5 : 1); if (this.lost > 9) { this.lost = 0; this.stars--; if (!this.stars) g.escaped(); } }
+    if (this.stars) { this.lost = seen ? 0 : this.lost + dt * (g.home() ? 2.5 : 1) * (1 + (g.me.skills.calm || 0) * .15); if (this.lost > 9) { this.lost = 0; this.stars--; if (!this.stars) g.escaped(); } }
   }
+  onGrid() { const { pl } = this.g; return Math.abs(pl.x) < 248 && pl.z > -148 && pl.z < 158; }
   dismount(v) { const s = Math.cos(v.h) * 1.9, q = { x: v.x + s, z: v.z - Math.sin(v.h) * 1.9 }; this.g.world.col.push(q, .45, .5, 1.8); const c = { x: q.x, z: q.z, y: 0, h: v.h, ph: 0, stun: 0, car: v, fig: makeFigure(0x2a55e0, 0x10246e, Math.floor(rand(0, 9)), true) }; v.cop = c; v.v = 0; v.ai.stuck = 0; this.cops.push(c); this.g.scene.add(c.fig); }
   route(c, T) { // durch Türen statt durch Wände
     const w = this.g.world, a = w.inside(c.x, c.y, c.z), b = w.inside(T.x, 0, T.z); if (a === b) return T; const h = a || b, out = { x: h.door.x, z: h.door.z + h.f * .4 }, inn = { x: h.door.x, z: h.door.z - h.f * 2.6 };

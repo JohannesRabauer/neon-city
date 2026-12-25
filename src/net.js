@@ -1,6 +1,6 @@
 // Mehrspieler: Ein Spieler ist Gastgeber, bis zu vier verbinden sich direkt per WebRTC.
 import { cleanEvent, cleanState, cleanWorld, cleanName, MAX_PLAYERS } from './logic.js';
-const PREFIX = 'neoncity4000-v1-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const PREFIX = 'neoncity4000-v2-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const okId = v => typeof v === 'string' && /^[\w-]{1,24}$/.test(v);
 
 export class Net {
