@@ -1,0 +1,238 @@
+import * as THREE from 'three';
+import { COLS, ROWS, P, ROAD, BLOCK, blockX, blockZ, roadX, roadZ, rng, PIECES, housePrice } from './logic.js';
+import { Colliders } from './physics.js';
+import { Geo, group, dispose, treeInto, makeLoot, makePiece, pieceBoxes, rotXZ, staticFigure, label, PX, NX, PZ, NZ } from './models.js';
+
+export const SHOPS = {
+  '4,0': ['police', 'POLIZEI', 0x2a6bff, '👮'], '3,1': ['workshop', 'WERKSTATT', 0xff8a1f, '🔧'], '5,1': ['dealer', 'AUTOHAUS', 0xff3da5, '🚗'],
+  '4,1': ['market', 'NOVA MARKT', 0x12c98a, '🛒'], '3,2': ['courier', 'JOB-ZENTRALE', 0xffc400, '📦'], '5,2': ['pawn', 'ANKAUF', 0x9b5cff, '💎'],
+  '4,3': ['pets', 'TIERHEIM', 0x37c8ff, '🐶'], '3,3': ['style', 'STYLE-SHOP', 0xff5c7a, '👕'],
+};
+const PASTEL = [0xd9c6b0, 0xcdbfae, 0xc4c9c0, 0xd8bfae, 0xc9c3cf], BRIGHT = [0xffb35c, 0x6fe3c1, 0xff8fb1, 0x8fb8ff, 0xffe066, 0xb79bff];
+const TOWER = [0xeaf2ff, 0xffe3f1, 0xdff9f4, 0xfff1d6, 0xe9e2ff], NEON = [0x19f0ff, 0xff3df2, 0x37ff9f, 0xffd84d, 0x9b5cff];
+const T = .3, DOOR = 2.6;
+
+export class World {
+  constructor(scene) {
+    this.scene = scene; this.col = new Colliders();
+    this.buildings = []; this.byId = {}; this.boards = []; this.parked = []; this.poor = {}; this.shops = {};
+    this.builds = new Map(); this.taken = new Map(); this.levels = {}; this.owners = {}; this.parks = [];
+    this.r = rng(4000);
+    this.ground();
+    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) {
+      const x = blockX(c), z = blockZ(r), key = `${c},${r}`;
+      if (key === '1,2' || key === '7,2') this.park(x, z);
+      else if (c < 3) this.poorBlock(key, x, z);
+      else if (c > 5) this.villa(x, z);
+      else if (SHOPS[key]) this.shop(key, x, z);
+      else if (key === '4,2') this.plaza(x, z);
+      else this.towers(x, z);
+    }
+    this.lamps();
+  }
+  solid(x, y, z, w, h, d, list) { const c = this.col.add(Colliders.box(x, y, z, w, h, d)); list?.push(c); return c; }
+  ground() {
+    const g = new Geo(), e = new Geo(), W = COLS * P + ROAD, D = ROWS * P + ROAD;
+    g.box(0, -1, 0, 1600, .2, 1600, 0x4fd0ee, 4);
+    g.box(0, -.7, 0, W + 34, .62, D + 34, 0xffe9b8);
+    g.box(0, -.5, 0, W, .5, D, 0x6d789c);
+    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) {
+      const x = blockX(c), z = blockZ(r);
+      g.box(x, 0, z, BLOCK, .05, BLOCK, c < 3 ? 0xd8d3c8 : c < 6 ? 0xe9edf7 : 0xf4f1ff, 4);
+      if (c < 3 || c > 5) g.box(x, .02, z, 33, .06, 33, c < 3 ? 0xc3cf8f : 0x7fe08a, 4);
+    }
+    const dash = (x, z, w, d) => e.box(x, 0, z, w, .03, d, 0xffffff, 4);
+    for (let j = 0; j <= ROWS; j++) for (let c = 0; c < COLS; c++) for (let k = -2; k <= 2; k++) dash(blockX(c) + k * 7, roadZ(j), 3, .22);
+    for (let i = 0; i <= COLS; i++) for (let r = 0; r < ROWS; r++) for (let k = -2; k <= 2; k++) dash(roadX(i), blockZ(r) + k * 7, .22, 3);
+    for (let k = 0; k < 60; k++) { // Skyline am Horizont
+      const a = this.r() * Math.PI * 2, R = 430 + this.r() * 150, h = 30 + this.r() * 120, w = 18 + this.r() * 24, x = Math.cos(a) * R, z = Math.sin(a) * R;
+      g.box(x, -2, z, w, h, w, TOWER[k % 5], 59); e.box(x, h - 2, z, w, 1, w, NEON[k % 5]);
+    }
+    const o = group(g, e, false); o.children[0].receiveShadow = true; this.scene.add(o);
+  }
+  lamps() {
+    const g = new Geo(), e = new Geo();
+    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) for (const s of [-1, 1]) {
+      const x = blockX(c) + s * 18.4, z = blockZ(r) + s * 8;
+      g.box(x, 0, z, .22, 5, .22, 0x4a567c).box(x + s * .7, 4.9, z, 1.7, .14, .3, 0x4a567c);
+      e.box(x + s * 1.2, 4.76, z, .8, .14, .34, NEON[(c + r) % 5]); this.solid(x, 0, z, .22, 5, .22);
+    }
+    this.scene.add(group(g, e));
+  }
+  // Betretbarer Raum: Außenhülle wird ausgeblendet, sobald man drin ist.
+  room(b, g, inn, wall, inside, list) {
+    const { x, z, w, d, h, f } = b, seg = (w - DOOR) / 2;
+    const put = (px, py, pz, sw, sh, sd, face) => { g.box(px, py, pz, sw, sh, sd, wall); inn.box(px, py, pz, sw, sh, sd, inside, face); this.solid(px, py, pz, sw, sh, sd, list); };
+    put(x, 0, z - f * d / 2, w, h, T, f > 0 ? PZ : NZ);
+    put(x - w / 2, 0, z, T, h, d, PX); put(x + w / 2, 0, z, T, h, d, NX);
+    for (const s of [-1, 1]) put(x + s * (DOOR / 2 + seg / 2), 0, z + f * d / 2, seg, h, T, f > 0 ? NZ : PZ);
+    put(x, 2.7, z + f * d / 2, DOOR, h - 2.7, T, f > 0 ? NZ : PZ);
+    this.solid(x, h, z, w + .6, .3, d + .6, list);
+    b.door = { x, z: z + f * (d / 2 + 1.1) };
+  }
+  register(b) {
+    b.n = this.buildings.length; b.id = 'h' + b.n; b.price = b.kind === 'shop' ? 0 : housePrice(b);
+    this.buildings.push(b); this.byId[b.id] = b; return b;
+  }
+  poorBlock(key, x, z) {
+    const block = { key, x, z, houses: [], decor: null, extra: [] };
+    for (const sx of [-1, 1]) for (const f of [-1, 1]) {
+      const b = this.register({ kind: 'house', x: x + sx * 9.5, z: z + f * 9.5, w: 9, d: 8, h: 3.4, f, block: key });
+      const inn = new Geo(), Z = v => b.z + f * v;
+      inn.box(b.x, .03, b.z, b.w, .07, b.d, 0xb98d62, 4);
+      this.room(b, new Geo(), inn, 0, 0xf3e4cf);
+      const bed = [b.x - 3, Z(-2.4)], tab = [b.x + 2.8, Z(-1.8)];
+      inn.box(bed[0], 0, bed[1], 2, .5, 2.8, 0x8a5a3c).box(bed[0], .5, bed[1], 1.9, .2, 2.7, 0x7fb5ff).box(bed[0], .7, Z(-3.3), 1.4, .2, .6, 0xffffff);
+      inn.box(tab[0], .8, tab[1], 1.8, .12, 1.4, 0xa97445).box(tab[0], 0, tab[1], .3, .8, .3, 0xa97445).box(tab[0], .92, tab[1], .4, .3, .4, 0xff6b6b);
+      inn.box(b.x + 3.9, 0, Z(1.6), .7, 1.8, 1.8, 0x9a6a43).box(b.x + 3.52, 1, Z(1.6), .05, .6, 1.4, 0x6fe3c1);
+      this.solid(bed[0], 0, bed[1], 2, .7, 2.8); this.solid(tab[0], 0, tab[1], 1.8, .92, 1.4); this.solid(b.x + 3.9, 0, Z(1.6), .7, 1.8, 1.8);
+      b.bed = { x: b.x - 1.5, z: Z(-1.8) }; b.inner = group(inn, null, false);
+      b.resident = staticFigure([0xff8a5c, 0x5cb8ff, 0x7ad67a, 0xd98cff][b.n % 4], b.n); b.resident.position.set(b.x + .5, .07, Z(-2.6)); b.resident.rotation.y = f > 0 ? 0 : Math.PI;
+      b.help = { x: b.x + .5, z: Z(-1.4) }; b.inner.add(b.resident); this.scene.add(b.inner); block.houses.push(b);
+    }
+    this.boards.push({ x, z, key }); this.solid(x, 0, z, 2.6, 2.2, .3); this.poor[key] = block;
+    this.drawPoor(block, 0);
+  }
+  drawPoor(block, level) {
+    const { x, z } = block; block.extra.forEach(c => this.col.remove(c)); block.extra = [];
+    if (block.decor) dispose(block.decor);
+    block.houses.forEach(b => {
+      if (b.shell) dispose(b.shell);
+      const g = new Geo(), e = new Geo(), f = b.f, front = b.z + f * b.d / 2;
+      const wall = level ? BRIGHT[b.n % 6] : PASTEL[b.n % 5]; this.roomLook(b, g, wall);
+      g.gable(b.x, b.h, b.z, b.w + 1, 1.9, b.d + 1, level ? 0xff6b5c : 0x9c7f70);
+      for (const s of [-1, 1]) g.box(b.x + s * 3, 1, front, 1.4, 1.2, .4, 0x9be8ff).box(b.x + s * 3, .85, front, 1.7, .15, .6, 0xffffff);
+      if (!level) g.box(b.x + 3, 1.4, front, 1.8, .2, .5, 0x8a6a50).box(b.x - 2.2, 3, front, 1.6, .4, .36, 0x9c8878).box(b.x + b.w / 2, .6, b.z, .4, 1, 2, 0x9c8878);
+      else g.box(b.x - 1.6, 0, front, .25, 2.7, .42, 0xffffff).box(b.x + 1.6, 0, front, .25, 2.7, .42, 0xffffff);
+      if (level > 2) { e.box(b.x, 2.95, front + f * .2, b.w, .14, .1, NEON[b.n % 5]); g.box(b.x, 5.2, b.z, 5, .12, 3.4, 0x2456c8).box(b.x, 4.6, b.z, .3, .7, .3, 0xffffff); }
+      b.shell = group(g, e); this.scene.add(b.shell);
+    });
+    const g = new Geo(), e = new Geo();
+    g.box(x - 1.1, 0, z, .18, 2.2, .18, 0x4a567c).box(x + 1.1, 0, z, .18, 2.2, .18, 0x4a567c).box(x, 1.1, z, 2.6, 1.2, .2, 0xffffff);
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) (i < level ? e : g).box(x - .75 + i * .75, 1.4, z + s * .12, .55, .6, .06, i < level ? 0x37ff9f : 0xb9c0d6);
+    if (!level) for (const [a, b, s] of [[-4, 3, 1], [3.4, -3.8, 1.3], [-3.5, -5, .8]]) { g.box(x + a, 0, z + b, s, s * .7, s, 0x8c7f77).box(x + a + .8, 0, z + b + .3, .6, .5, .6, 0x6f7a92); this.solid(x + a, 0, z + b, s, s * .7, s, block.extra); }
+    if (level > 1) for (const [a, b] of [[-3, 12], [3, -12], [-13, 0], [13, 0]]) {
+      treeInto(g, x + a, z + b); this.solid(x + a, 0, z + b, .5, 3, .5, block.extra);
+      g.box(x + a * .55, .4, z + b * .55, 1.8, .15, .7, 0xffb35c).box(x + a * .55, 0, z + b * .55, 1.4, .4, .4, 0x4a567c);
+      for (let k = 0; k < 4; k++) g.box(x + a * .8 + k * .5 - .7, 0, z + b * .8 + 1, .25, .4, .25, [0xff5c9a, 0xffe066, 0x9b5cff, 0xffffff][k]);
+    }
+    if (level > 2) {
+      g.box(x - 5, 0, z + 1.5, .3, 2.6, .3, 0xff3da5).box(x - 5, 0, z - 1.5, .3, 2.6, .3, 0xff3da5).box(x - 5, 2.5, z, .3, .25, 3.4, 0xffd84d).box(x - 5, .7, z, .8, .1, 1.2, 0x2a6bff);
+      g.box(x + 5, 0, z, 1.4, 1.8, 1.4, 0x37c8ff).box(x + 5, .9, z + 1.4, 1, .2, 1.6, 0xffd84d); this.solid(x + 5, 0, z, 1.4, 1.8, 1.4, block.extra);
+      e.box(x, 2.4, z, 3, .15, .3, 0x19f0ff);
+    }
+    block.decor = group(g, e); this.scene.add(block.decor);
+  }
+  roomLook(b, g, wall) { // nur Optik, die Kollision bleibt bestehen
+    const { x, z, w, d, h, f } = b, seg = (w - DOOR) / 2;
+    g.box(x, 0, z - f * d / 2, w, h, T, wall).box(x - w / 2, 0, z, T, h, d, wall).box(x + w / 2, 0, z, T, h, d, wall).box(x, 2.7, z + f * d / 2, DOOR, h - 2.7, T, wall);
+    for (const s of [-1, 1]) g.box(x + s * (DOOR / 2 + seg / 2), 0, z + f * d / 2, seg, h, T, wall);
+  }
+  villa(x, z) {
+    const b = this.register({ kind: 'villa', x, z: z - 6, w: 22, d: 14, h: 4.6, f: 1 }), g = new Geo(), e = new Geo(), inn = new Geo(), ie = new Geo();
+    const acc = NEON[b.n % 5], wall = [0xffffff, 0xfff4e2, 0xeaf4ff, 0xffeef6][b.n % 4], cz = b.z, front = cz + 7;
+    this.room(b, g, inn, wall, 0xfdf6ff);
+    g.box(x, 4.6, cz, 23.4, .4, 15.4, 0x44507a).box(x - 3, 5, cz - 1, 14, 3.8, 10, wall).box(x - 3, 8.8, cz - 1, 15, .4, 11, 0x44507a);
+    this.solid(x - 3, 5, cz - 1, 14, 4.2, 10);
+    g.box(x - 3, 5.6, cz + 4, 11, 2.2, .3, 0x9be8ff);
+    for (const s of [-1, 1]) { g.box(x + s * 6.4, .8, front, 6, 2.8, .4, 0x9be8ff).box(x + s * 2.2, 0, front + 1.6, .5, 4.6, .5, 0xffffff); this.solid(x + s * 2.2, 0, front + 1.6, .5, 4.6, .5); }
+    g.box(x, 4.4, front + 1, 6, .3, 2.6, 0xffffff); e.box(x, 4.45, front + 2.32, 6, .2, .06, acc).box(x, 4.7, front + .72, 23.4, .16, .06, acc).box(x - 3, 8.9, cz + 4.52, 15, .16, .06, acc);
+    // Garten
+    g.box(x - 11, 0, z + 10, 9, .25, 8, 0xffffff); e.box(x - 11, .2, z + 10, 8, .09, 7, 0x37d5ff);
+    g.box(x, 0, z + 10.5, 3, .07, 15, 0xfff4e2).box(x + 11, 0, z + 10.5, 5, .07, 16, 0xd6dcf0);
+    for (const [px, pz, w, d] of [[x, z - 16.4, 33, .8], [x - 16.4, z, .8, 33], [x + 16.4, z, .8, 33], [x - 9.7, z + 16.4, 13, .8], [x + 5.2, z + 16.4, 5, .8], [x + 15.2, z + 16.4, 2, .8]]) { g.box(px, 0, pz, w, 1.3, d, 0x35b86b); this.solid(px, 0, pz, w, 1.3, d); }
+    for (const [a, c] of [[5, 4], [-14, 3.5], [5, 13]]) { treeInto(g, x + a, z + c, .9, 0x3dcf8e); this.solid(x + a, 0, z + c, .5, 3, .5); }
+    // Einrichtung
+    inn.box(x, .03, cz, 22, .07, 14, 0xe9dcff, 4).box(x, .06, cz + 1, 6, .07, 7, acc, 4);
+    inn.box(x - 7, 0, cz + 2, 1.4, .5, 4, 0xffffff).box(x - 7.6, .5, cz + 2, .4, .6, 4, 0xffffff).box(x - 4.6, .3, cz + 2, 1.2, .15, 2, 0x44507a);
+    this.solid(x - 7, 0, cz + 2, 1.4, .6, 4); this.solid(x - 4.6, 0, cz + 2, 1.2, .45, 2);
+    inn.box(x + 8.6, 0, cz + 2.5, 2.6, .5, 3.4, 0x44507a).box(x + 8.6, .5, cz + 2.5, 2.4, .25, 3.2, 0xffa8d8); this.solid(x + 8.6, 0, cz + 2.5, 2.6, .75, 3.4);
+    ie.box(x, 4.1, cz - 6.8, 16, .16, .1, acc);
+    b.bed = { x: x + 6.6, z: cz + 2.5 };
+    b.loot = [[0, -6.75], [5, -5.6], [-5, -5.6], [-9.6, -4, 1], [9.6, -5.6]].map(([a, c, turn], i) => {
+      const m = makeLoot(i); m.position.set(x + a, .07, cz + c); if (turn) m.rotation.y = Math.PI / 2; b.lootRoot ??= new THREE.Group(); b.lootRoot.add(m);
+      if (i) this.solid(x + a, 0, cz + c, turn ? .7 : 1.2, 1.4, turn ? 1.8 : 1);
+      return { m, x: x + a + (turn ? 1.2 : 0), z: cz + c + (turn ? 0 : 1.4) };
+    });
+    b.shell = group(g, e); b.inner = group(inn, ie, false); b.inner.add(b.lootRoot); this.scene.add(b.shell, b.inner);
+    if (b.n % 3 !== 1) this.parked.push({ type: b.n % 2 ? 'sport' : 'limo', color: [0xff2f6d, 0xffd84d, 0x7c4dff, 0xffffff, 0x19c8ff][b.n % 5], x: x + 11, z: z + 9, h: 0 });
+  }
+  tower(g, e, x, z, w, h, i) {
+    g.box(x, 0, z, w, h, w, TOWER[i % 5]).box(x, h, z, w * .6, 3, w * .6, 0xffffff); this.solid(x, 0, z, w, h, w); this.solid(x, h, z, w * .6, 3, w * .6);
+    for (let y = 3; y < h - 2; y += 4) g.box(x, y, z, w + .16, 1.7, w + .16, 0x86d9f7, 51);
+    const n = NEON[i % 5]; e.box(x, h - .5, z, w + .3, .4, w + .3, n); for (const s of [-1, 1]) e.box(x + s * w / 2, 0, z + s * w / 2, .3, h, .3, n);
+  }
+  towers(x, z) {
+    const g = new Geo(), e = new Geo();
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { const i = Math.floor(this.r() * 50); this.tower(g, e, x + a * 8.6, z + b * 8.6, 12 + (i % 3), 18 + this.r() * 38, i); }
+    this.scene.add(group(g, e));
+  }
+  shop(key, x, z) {
+    const [type, name, color] = SHOPS[key], b = this.register({ kind: 'shop', type, name, x, z: z + 8, w: 20, d: 12, h: 4.4, f: 1 });
+    const g = new Geo(), e = new Geo(), inn = new Geo(), ie = new Geo(), front = b.z + 6;
+    this.room(b, g, inn, 0xffffff, 0xf0f6ff);
+    g.box(x, 4.4, b.z, 21, .5, 13, color).box(x, 0, front + .05, 20.2, .5, .4, color);
+    for (const s of [-1, 1]) g.box(x + s * 5.6, .8, front, 7, 2.3, .4, 0x9be8ff);
+    e.box(x, 4.6, front + .55, 21, .18, .08, 0x19f0ff);
+    const sign = label(name, '#fff', '#' + color.toString(16).padStart(6, '0'), 3.4); sign.position.set(x, 6.4, front + .4); this.scene.add(sign);
+    inn.box(x, .03, b.z, 20, .07, 12, 0xdfe6f7, 4).box(x, 0, b.z - 2.4, 7, 1.1, 1, color).box(x, 1.1, b.z - 2.4, 7.3, .12, 1.3, 0xffffff);
+    ie.box(x, 3.6, b.z - 5.8, 12, .3, .1, color);
+    for (const s of [-1, 1]) { inn.box(x + s * 8.6, 0, b.z, 1, 2.2, 7, 0xffffff); for (let k = 0; k < 6; k++) inn.box(x + s * 8.05, .4 + (k % 2), b.z - 2.6 + k, .25, .6, .6, NEON[k % 5]); this.solid(x + s * 8.6, 0, b.z, 1, 2.2, 7); }
+    this.solid(x, 0, b.z - 2.4, 7.3, 1.22, 1.3);
+    const clerk = staticFigure(color, b.n); clerk.position.set(x, .07, b.z - 4); b.desk = { x, z: b.z - .8 };
+    b.shell = group(g, e); b.inner = group(inn, ie, false); b.inner.add(clerk); this.scene.add(b.shell, b.inner); this.shops[type] = b;
+    const tg = new Geo(), te = new Geo(); for (const s of [-1, 1]) this.tower(tg, te, x + s * 9, z - 9.5, 13, 16 + this.r() * 26, b.n + s + 1); this.scene.add(group(tg, te));
+    if (type === 'police') this.parked.push({ type: 'police', color: 0xffffff, x: x + 14, z: z + 8, h: 0 });
+    if (type === 'dealer') { this.parked.push({ type: 'city', color: 0x37c8ff, x: x - 14, z: z + 8, h: 0 }); }
+    if (type === 'workshop') this.parked.push({ type: 'van', color: 0xff8a1f, x: x + 14, z: z + 8, h: 0 });
+  }
+  plaza(x, z) {
+    const g = new Geo(), e = new Geo();
+    g.box(x, 0, z, 9, .7, 9, 0xffffff).box(x, .7, z, 1.6, 4, 1.6, 0xffffff); e.box(x, .66, z, 8, .1, 8, 0x37d5ff).box(x, 4.7, z, 3, 3, 3, 0x19f0ff).box(x, 3.4, z, 2.4, .3, 2.4, 0xff3df2);
+    this.solid(x, 0, z, 9, .7, 9); this.solid(x, 0, z, 1.6, 7, 1.6);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { treeInto(g, x + a * 13, z + b * 13, 1.1, [0xff9ad5, 0x4cd97b][(a + b) ? 1 : 0]); this.solid(x + a * 13, 0, z + b * 13, .6, 3, .6); g.box(x + a * 8, .4, z + b * 13, 3, .2, .9, 0xffb35c).box(x + a * 8, 0, z + b * 13, 2.4, .4, .5, 0x4a567c); this.solid(x + a * 8, 0, z + b * 13, 3, .6, .9); }
+    this.scene.add(group(g, e)); this.parked.push({ type: 'bike', color: 0xffc400, x: x + 16, z: z + 4, h: 0, free: true }, { type: 'city', color: 0x37ff9f, x: x - 16, z: z + 4, h: 0, free: true });
+  }
+  park(x, z) {
+    const g = new Geo(), e = new Geo();
+    g.box(x, .03, z, 34, .07, 34, 0x6fdc7f, 4).box(x + 5, .05, z - 4, 12, .08, 9, 0xfff0c9, 4); e.box(x + 5, .06, z - 4, 10.5, .1, 7.5, 0x37d5ff, 4);
+    for (const [a, b] of [[-12, -12], [-13, 2], [-10, 12], [0, 13], [12, 12], [14, 4], [-3, -13], [-5, -3]]) { treeInto(g, x + a, z + b, 1 + ((a + 20) % 3) * .15, a % 2 ? 0x4cd97b : 0xff9ad5); this.solid(x + a, 0, z + b, .6, 3, .6); }
+    this.scene.add(group(g, e)); this.parks.push({ x, z });
+  }
+
+  // --- veränderliche Welt ---
+  setLevel(key, level) { const b = this.poor[key]; if (!b || (this.levels[key] || 0) === level) return; if (level) this.levels[key] = level; else delete this.levels[key]; this.drawPoor(b, level); }
+  setOwner(h, o) { const b = this.byId[h]; if (!b || b.kind === 'shop') return; if (o) this.owners[h] = o; else delete this.owners[h]; if (b.resident) b.resident.visible = !o; }
+  pieceColliders(p) {
+    const out = [];
+    for (const [x, y, z, w, h, d, , solid] of pieceBoxes(p.t, p.c)) if (solid) { const [a, b] = rotXZ(x, z, p.r); out.push(Colliders.box(p.x + a, p.y + y, p.z + b, p.r % 2 ? d : w, h, p.r % 2 ? w : d)); }
+    return out;
+  }
+  addPiece(p) {
+    if (this.builds.has(p.id)) return;
+    const m = makePiece(p.t, p.c), cs = this.pieceColliders(p); m.position.set(p.x, p.y, p.z); m.rotation.y = p.r * Math.PI / 2;
+    cs.forEach(c => { c.piece = p.id; this.col.add(c); }); this.scene.add(m); this.builds.set(p.id, { p, m, cs });
+  }
+  removePiece(id) { const b = this.builds.get(id); if (!b) return null; b.cs.forEach(c => this.col.remove(c)); dispose(b.m); this.builds.delete(id); return b.p; }
+  takeLoot(h, i, now) { const l = this.byId[h]?.loot?.[i]; if (!l || !l.m.visible) return false; l.m.visible = false; this.taken.set(`${h}:${i}`, now + 240); return true; }
+  update(px, py, pz, now) {
+    const inside = this.inside(px, py, pz);
+    for (const b of this.buildings) { b.inner.visible = Math.abs(b.x - px) + Math.abs(b.z - pz) < 60; b.shell.visible = b !== inside; }
+    for (const [k, t] of this.taken) if (now > t) { const [h, i] = k.split(':'); this.byId[h].loot[i].m.visible = true; this.taken.delete(k); }
+    return inside;
+  }
+  inside(x, y, z) { if (y < 3.3) for (const b of this.buildings) if (Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2) return b; return null; }
+  apply(state) {
+    [...this.builds.keys()].forEach(id => this.removePiece(id)); state.builds.forEach(p => this.addPiece(p));
+    for (const b of this.buildings) if (b.kind !== 'shop') this.setOwner(b.id, state.owners[b.id] || null);
+    for (const k of Object.keys(this.poor)) this.setLevel(k, state.levels[k] || 0);
+  }
+  state() { return { builds: [...this.builds.values()].map(b => b.p), owners: { ...this.owners }, levels: { ...this.levels } }; }
+}
+export const canBuildAt = (t, x, z, r) => {
+  const p = PIECES[t], w = (r % 2 ? p.d : p.w) / 2, d = (r % 2 ? p.w : p.d) / 2;
+  if (Math.abs(x) + w > 241 || Math.abs(z) + d > 141) return false;
+  for (let i = 0; i <= COLS; i++) if (Math.abs(x - roadX(i)) < ROAD / 2 + w && Math.abs(z) < 131 + d) return false;
+  for (let j = 0; j <= ROWS; j++) if (Math.abs(z - roadZ(j)) < ROAD / 2 + d && Math.abs(x) < 231 + w) return false;
+  return true;
+};

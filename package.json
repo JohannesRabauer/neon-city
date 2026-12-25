@@ -1,0 +1,20 @@
+{
+  "name": "neon-city",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NEON CITY - ein 3D-Open-World-Spiel im Browser",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}

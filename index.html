@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="description" content="NEON CITY – freies 3D-Open-World-Spiel im Jahr 4000. Direkt im Browser, am PC und Handy, allein oder zu fünft.">
+  <meta name="theme-color" content="#7de3ff">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="icon" href="./icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>NEON CITY</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="hud" hidden>
+    <div id="stats">
+      <div id="money">0 $</div><div id="stars" aria-label="Fahndung"></div>
+      <div id="info"></div>
+    </div>
+    <div id="goal" hidden><span></span><button id="goalx" aria-label="Auftrag abbrechen">✕</button></div>
+    <div id="topright">
+      <canvas id="mini" width="170" height="170" aria-label="Karte öffnen"></canvas>
+      <div id="place"></div>
+      <div id="topbtns"><button data-act="phone" title="Handy (P)">📱</button><button data-act="build" title="Bauen (B)">🔨</button><button data-act="emp" id="empbtn" title="EMP (Q)" hidden>⚡</button></div>
+    </div>
+    <div id="speed" hidden></div>
+    <div id="bar" hidden><i></i><span></span></div>
+    <div id="prompts"><button id="p-use" data-act="use" hidden></button><button id="p-car" data-act="car" hidden></button></div>
+    <div id="buildbar" hidden><div id="pieces"></div><div id="buildbtns">
+      <button data-act="place">✅ Setzen <kbd>E</kbd></button><button data-act="rotate">🔄 Drehen <kbd>R</kbd></button><button data-act="color">🎨 Farbe <kbd>C</kbd></button><button data-act="remove">🗑️ Weg <kbd>X</kbd></button><button data-act="build">Fertig <kbd>B</kbd></button></div></div>
+    <div id="chat"></div>
+    <div id="stick"><i></i></div>
+    <div id="touchbtns"><button data-hold="down" id="t-down" hidden>⬇</button><button data-hold="jump" id="t-jump">⬆</button></div>
+  </div>
+  <div id="toasts" role="status"></div>
+  <div id="panel" hidden><div class="box" role="dialog" aria-modal="true"><header><h2></h2><button id="close" aria-label="Schließen">✕</button></header><nav></nav><div id="body"></div></div></div>
+  <div id="start"><div class="box">
+    <h1>NEON<b>CITY</b></h1><p class="year">Jahr 4000 · Deine Stadt, deine Regeln</p>
+    <label>Dein Name <input id="name" maxlength="16" autocomplete="off"></label>
+    <button id="play" class="big">Spielen</button>
+    <div class="row"><button id="hostbtn">Raum eröffnen</button><input id="code" maxlength="6" placeholder="CODE" aria-label="Raum-Code" autocomplete="off" autocapitalize="characters"><button id="joinbtn">Beitreten</button></div>
+    <p id="msg" role="status"></p>
+    <p class="keys"><span class="pc">PC: <kbd>WASD</kbd> laufen/fahren · Maus umsehen · <kbd>E</kbd> benutzen · <kbd>F</kbd> ein-/aussteigen · <kbd>B</kbd> bauen · <kbd>P</kbd> Handy · <kbd>M</kbd> Karte</span><span class="mob">Handy: links laufen, rechts umsehen, Knöpfe antippen</span></p>
+  </div></div>
+  <noscript>NEON CITY braucht JavaScript.</noscript>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
