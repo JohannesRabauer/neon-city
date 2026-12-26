@@ -2,7 +2,7 @@
 import { tr, lang } from './i18n.js';
 import * as D from './data.js';
 export const P = 50, ROAD = 12, BLOCK = 38, COLS = 9, ROWS = 5;
-export const WORLD = { x0: -330, x1: 330, z0: -215, z1: 470 }, START = { x: 0, z: 136 }, MAX_PLAYERS = 20, MAX_BUILDS = 500;
+export const WORLD = { x0: -660, x1: 660, z0: -560, z1: 690 }, START = { x: 0, z: 136 }, MAX_PLAYERS = 20, MAX_BUILDS = 500;
 export const blockX = c => (c - 4) * P, blockZ = r => (r - 2) * P;
 export const roadX = i => (i - 4.5) * P, roadZ = j => (j - 2.5) * P;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -10,9 +10,46 @@ export const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
 export const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Landflächen als Rechtecke [x0,x1,z0,z1]; alles andere ist Wasser.
-export const LAND = [[-248, 248, -148, 186], [66, 84, 186, 240], [52, 98, 236, 272], [-32, -18, 186, 285], [-130, 80, 285, 420], [-113, -105, 186, 206], [200, 222, 290, 312], [-290, -268, 20, 42], [-206, -184, 329, 351], [119, 141, -198, -176]];
+export const LAND = [[-248, 248, -148, 186], [66, 84, 186, 240], [52, 98, 236, 272], [-32, -18, 186, 285], [-130, 80, 285, 420], [-113, -105, 186, 206], [200, 222, 290, 312], [-290, -268, 20, 42], [-206, -184, 329, 351], [119, 141, -198, -176],
+  [-200, 200, -530, -225], [332, 640, -170, 170], [-640, -334, -150, 60], [-640, -560, 60, 190], [-480, -334, 60, 190], [252, 540, 380, 660]];
+// Neue Gebiete: Kennung -> Name, Mitte und Fläche. Beim ersten Besuch gibt es einen großen Moment.
+export const REGIONS = {
+  volt: { name: 'Volt Island', icon: '⚡', r: [-130, 80, 285, 420] }, pier: { name: tr('Neon-Pier'), icon: '🎡', r: [52, 98, 190, 272] },
+  peaks: { name: tr('Kristallberge'), icon: '🏔️', r: [-200, 200, -530, -225] }, airport: { name: 'Nova Airport', icon: '✈️', r: [332, 640, -170, 170] },
+  jungle: { name: tr('Smaragddschungel'), icon: '🌴', r: [-640, -334, -150, 190] }, volcano: { name: tr('Vulkaninsel Ignis'), icon: '🌋', r: [252, 540, 380, 660] },
+};
+// Hochbrücken: ax = Fahrtrichtung, c = feste Koordinate, a..b = Länge, h = Höhe, r = Rampenlänge. Boote fahren darunter durch.
+export const BRIDGES = [
+  { ax: 'z', c: -25, a: -225, b: -148, h: 5, r: 28 }, { ax: 'x', c: 25, a: 248, b: 332, h: 5, r: 30 }, { ax: 'x', c: -25, a: -334, b: -248, h: 5, r: 30 },
+  { ax: 'x', c: 392, a: 80, b: 252, h: 7, r: 40 }, { ax: 'z', c: 430, a: 170, b: 380, h: 8, r: 44 },
+];
+export const BW = 14;
+export function bridgeAt(x, z, m = 0) { for (const b of BRIDGES) { const u = b.ax === 'x' ? x : z, v = b.ax === 'x' ? z : x; if (u >= b.a && u <= b.b && Math.abs(v - b.c) <= BW / 2 + m) return Math.min(b.h, Math.min(u - b.a, b.b - u) / b.r * b.h); } return null; }
+// Felsstufen [x0,x1,z0,z1,Oberkante] und Auffahrten [x,z,Richtung,Breite,Länge,Fußhöhe,Anstieg]
+export const TERRACES = [
+  [-130, 150, -500, -290, 8], [-90, 120, -490, -325, 16], [-50, 80, -480, -360, 24], [-15, 50, -465, -395, 32],
+  [-540, -460, -50, 30, 4], [-532, -468, -42, 22, 8], [-524, -476, -34, 14, 12], [-516, -484, -26, 6, 16], [-558, -515, 38, 60, 9],
+  [320, 490, 440, 620, 9], [355, 455, 480, 580, 18], [362, 385, 512, 575, 27], [425, 448, 512, 575, 27], [385, 425, 512, 527, 27], [385, 425, 563, 575, 27],
+  [68, 112, -290, -284, 8], [-42, 2, -325, -313, 16], [8, 52, -360, -347, 24], // Vorplätze: Platz zum Abbiegen auf die Rampen
+];
+export const SLOPES = [
+  [-60, -270, 2, 14, 40, 0, 8], [90, -310, 2, 12, 30, 8, 8], [-20, -345, 2, 12, 30, 16, 8], [30, -380, 2, 12, 30, 24, 8],
+  [-500, 33.5, 2, 10, 7, 0, 4], [-500, 25.5, 2, 10, 7, 4, 4], [-500, 17.5, 2, 10, 7, 8, 4], [-500, 9.5, 2, 10, 7, 12, 4], [-566, 49, 1, 10, 16, 0, 9],
+  [345, 422, 0, 14, 36, 0, 9], [440, 463, 0, 12, 34, 9, 9], [373, 498, 0, 12, 28, 18, 9],
+];
+export const LAVA = [[385, 425, 527, 563, 20.4], [502, 528, 535, 580, .5]]; // letzte Zahl: Oberfläche
+export const ICE = [95, 185, -283, -238];
+export const onIce = (x, z, y) => y < 1 && x > ICE[0] && x < ICE[1] && z > ICE[2] && z < ICE[3];
+export const lavaAt = (x, z, y) => LAVA.some(l => x > l[0] && x < l[1] && z > l[2] && z < l[3] && y < l[4] && y > l[4] - 4);
+// Höhe des Geländes ohne Häuser: Brücke, Fels, Boden oder Meeresgrund
+export function terrain(x, z) {
+  const b = bridgeAt(x, z); if (b !== null) return b; if (!isLand(x, z)) return FLOOR; let y = 0; for (const t of TERRACES) if (x >= t[0] && x <= t[1] && z >= t[2] && z <= t[3] && t[4] > y) y = t[4];
+  for (const [sx, sz, d, w, l, y0, h] of SLOPES) { const u = d % 2 ? x - sx : z - sz, v = d % 2 ? z - sz : x - sx; if (Math.abs(u) <= l / 2 && Math.abs(v) <= w / 2) y = Math.max(y, y0 + h * (.5 + (d === 0 || d === 1 ? u : -u) / l)); } return y;
+}
+export const SEA = -.9, FLOOR = -7; // Wasserspiegel und Meeresgrund
 export const isLand = (x, z) => LAND.some(r => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3]);
-export const baseHeight = (x, z) => (isLand(x, z) ? 0 : -1.25);
+export const baseHeight = (x, z) => (isLand(x, z) ? 0 : FLOOR);
+export const dry = (x, z) => isLand(x, z) || bridgeAt(x, z) !== null;
 export function onRoad(x, z, margin = 0) {
   const half = ROAD / 2 + margin;
   if (Math.abs(x) > 225 + half || Math.abs(z) > 125 + half) return false;
@@ -24,6 +61,7 @@ export function districtName(x, z) {
   if (z > 285 && z < 421 && x > -131 && x < 81) return 'Volt Island';
   if (z > 186 && x > 50 && x < 100 && z < 273) return tr('Neon-Pier');
   if (z > 186 && x > -33 && x < -17 && z < 286) return 'Sunset Bridge';
+  for (const k in REGIONS) { const r = REGIONS[k].r; if (isLand(x, z) && x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3]) return REGIONS[k].name; } if (bridgeAt(x, z) !== null) return tr('Hochbrücke');
   if (!isLand(x, z)) return tr('Neonmeer'); if (z > 131 && z < 187) return 'Ocean Drive';
   if (Math.abs(x) > 231 || Math.abs(z) > 131) return tr('Küste');
   return x < -75 ? tr('Rostviertel') : x < 75 ? tr('Stadtzentrum') : tr('Goldhügel');
@@ -57,8 +95,8 @@ export const VEHICLES = {
   truck:  { name: tr('Titan-Truck'),  price: 24000, lvl: 12, max: 27, acc: 15, turn: 1.6, r: 1.5,  len: 2,   tough: .35, mass: 2.6 },
   dozer:  { name: tr('Bulldozer „Bertha“'), price: 14000, lvl: 6, max: 15, acc: 13, turn: 1.9, r: 1.65, len: 1.5, tough: .14, mass: 5 },
   hyper:  { name: 'Hyperion X',   price: 65000, lvl: 20, max: 50, acc: 34, turn: 2.3, r: 1.15, len: 1.5 },
-  jet:    { name: tr('Jetski'),       price: 2200, lvl: 3,  max: 30, acc: 18, turn: 2.4, r: .8,   len: .8,  boat: true },
-  boat:   { name: tr('Speedboot'),    price: 12000, lvl: 7, max: 42, acc: 20, turn: 1.7, r: 1.4,  len: 2.2, boat: true },
+  jet:    { name: tr('Jetski'),       price: 2200, lvl: 3,  max: 19, acc: 11, turn: 2.4, r: .8,   len: .8,  boat: true },
+  boat:   { name: tr('Speedboot'),    price: 12000, lvl: 7, max: 26, acc: 12, turn: 1.7, r: 1.4,  len: 2.2, boat: true },
   police: { name: tr('Polizeiwagen'), price: 0,     max: 31, acc: 18, turn: 2.3, r: 1.2,  len: 1.4, mass: 1.2 },
 };
 export const ITEMS = {
@@ -66,6 +104,7 @@ export const ITEMS = {
   jump:   { name: tr('Sprungfedern'),   price: 650,  desc: tr('Du springst doppelt so hoch.') },
   bag:    { name: tr('Großer Rucksack'), price: 500, desc: tr('Platz für 15 statt 6 Beutestücke.') },
   hacker: { name: tr('Hacker-Tool'),    price: 1200, desc: tr('Schneller knacken, oft ohne Alarm.') },
+  scuba:  { name: tr('Taucherflasche'), price: 450,  desc: tr('Du kannst dreimal so lange tauchen.') },
   emp:    { name: tr('EMP-Blitz'),      price: 150,  desc: tr('Legt nahe Polizei 8 s lahm. Taste Q.'), stack: true },
 };
 export const LOOT = [
@@ -115,7 +154,7 @@ export const newWorldState = () => ({ builds: [], owners: {}, levels: {} });
 export const newPlayer = () => ({
   pid: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), name: 'Spieler', money: 250, rep: 0,
   bag: [], items: {}, cars: [], pet: null, shirt: 0x00b8d9, x: START.x, z: START.z,
-  xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, chips: [], fish: {}, hi: {}, goals: [], scrap: 0, ins: 0, tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, daily: '',
+  xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, chips: [], fish: {}, hi: {}, goals: [], seen: [], scrap: 0, ins: 0, tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, daily: '',
 });
 
 // --- Prüfung von Netzwerkdaten: nur gültige, begrenzte Werte kommen ins Spiel. ---
@@ -150,6 +189,8 @@ export function cleanEvent(e) {
     case 'give': return id(e.to) && int(e.amt, 1, 1000) ? { k: 'give', to: e.to, amt: e.amt, name: cleanName(e.name) } : null;
     case 'party': return ['start', 'join', 'leave'].includes(e.a) && (e.a !== 'start' || has(MODES, e.m)) ? { k: 'party', a: e.a, ...(e.a === 'start' ? { m: e.m, o: has(D.RACES, e.o) && D.RACES[e.o].kind === 'car' ? e.o : null } : {}) } : null;
     case 'pts': return int(e.n, 0, 1e8) ? { k: 'pts', n: e.n } : null;
+    case 'work': return int(e.i, 0, 23) && int(e.n, 1, 20000) ? { k: 'work', i: e.i, n: e.n } : null;
+    case 'ping': return num(e.x, 1000) && num(e.y, 200) && num(e.z, 1000) ? { k: 'ping', x: e.x, y: e.y, z: e.z, c: !!e.c, name: cleanName(e.name) } : null;
     case 'grab': return { k: 'grab' };
     case 'hit': return id(e.to) && int(e.dmg, 1, 100) ? { k: 'hit', to: e.to, dmg: e.dmg } : null;
     case 'ko': return id(e.by) ? { k: 'ko', by: e.by } : null;
@@ -164,6 +205,8 @@ export function cleanEvent(e) {
 export const MODES = {
   smash: { name: tr('Abriss-Party'), icon: '🧨', dur: 100, co: true, how: tr('Zerlegt zusammen die Stadt! Jede Stufe bringt mehr Zeit und mehr Geld.') },
   list:  { name: tr('Abrissliste'), icon: '🎯', dur: 270, co: true, how: tr('Bringt gemeinsam alle markierten Gebäude zum Einsturz, bevor die Zeit abläuft.') },
+  boss:   { name: tr('Koloss-Alarm'), icon: '🤖', co: true, nu: true }, hunt: { name: tr('Schatzsuche'), icon: '💎', co: true, nu: true }, heist: { name: tr('Der große Coup'), icon: '🏦', co: true, nu: true }, wave: { name: tr('Reaktor-Wache'), icon: '🛡️', co: true, nu: true },
+  convoy: { name: tr('Goldtransport'), icon: '🚚', co: true, nu: true }, rings: { name: tr('Ringjagd'), icon: '⭕', co: true, nu: true }, fire: { name: tr('Feueralarm'), icon: '🚒', co: true, nu: true }, sync: { name: tr('Synchron-Schalter'), icon: '🔷', co: true, nu: true }, ball: { name: tr('Riesenball'), icon: '⚽', co: true, nu: true }, dance: { name: tr('Tanz-Flashmob'), icon: '🪩', co: true, nu: true },
   crown: { name: tr('Kronenjagd'), icon: '👑', dur: 180, how: tr('Schnapp dir die Krone und behalte sie. Berühren klaut sie!') },
   duel:  { name: tr('Neon-Duell'), icon: '⚔️', dur: 180, how: tr('Jeder gegen jeden. Die meisten K. o. gewinnen.') },
   race:  { name: tr('Wettrennen'), icon: '🏁', dur: 300, how: tr('Gleiches Auto für alle. Wer zuerst im Ziel ist, gewinnt.') },
@@ -175,7 +218,7 @@ export function cleanTeam(q) { const by = {}; if (q && typeof q === 'object') fo
 export function cleanRound(r) {
   if (!r || typeof r !== 'object' || !has(MODES, r.m) || !['wait', 'run', 'end'].includes(r.ph) || !num(r.left, 1000) || !Array.isArray(r.js) || !Array.isArray(r.at) || !num(r.at[0]) || !num(r.at[1])) return null;
   const sc = {}; for (const [p, n] of Object.entries(r.sc || {}).slice(0, 64)) if (id(p) && num(n, 1e8)) sc[p] = n;
-  return { m: r.m, o: has(D.RACES, r.o) ? r.o : null, by: id(r.by) ? r.by : '', ph: r.ph, left: r.left, js: r.js.filter(id).slice(0, 64), sc, hold: id(r.hold) ? r.hold : null, st: int(r.st, 1, 99) ? r.st : 1, ids: Array.isArray(r.ids) ? r.ids.filter(i => int(i, 0, 9999)).slice(0, 12) : [], prot: num(r.prot, 10) ? r.prot : 0, at: [r.at[0], r.at[1]] };
+  return { m: r.m, o: has(D.RACES, r.o) ? r.o : null, by: id(r.by) ? r.by : '', ph: r.ph, left: r.left, js: r.js.filter(id).slice(0, 64), sc, hold: id(r.hold) ? r.hold : null, st: int(r.st, 1, 99) ? r.st : 1, ids: Array.isArray(r.ids) ? r.ids.filter(i => int(i, 0, 9999)).slice(0, 12) : [], win: !!r.win, v: Array.isArray(r.v) ? r.v.slice(0, 6).map(n => (num(n, 1e6) ? n : 0)) : [], ob: Array.isArray(r.ob) ? r.ob.slice(0, 24).filter(o => Array.isArray(o) && int(o[0], 0, 11) && o.length >= 6 && o.length <= 7 && o.every(n => num(n, 1e6))) : [], prot: num(r.prot, 10) ? r.prot : 0, at: [r.at[0], r.at[1]] };
 }
 export function cleanWorld(w) {
   const out = newWorldState();
@@ -204,9 +247,9 @@ export function cleanPlayer(p) {
   d.skills = nums(p.skills, Object.keys(D.SKILLS), 1, 5); d.weapons = { bat: 1, ...nums(p.weapons, Object.keys(D.WEAPONS), 1, 5) }; if (d.weapons[p.weapon]) d.weapon = p.weapon;
   d.stats = nums(p.stats, Object.keys(D.ACH), 0, 1e12, false); d.ach = nums(p.ach, Object.keys(D.ACH), 1, 3); d.races = nums(p.races, Object.keys(D.RACES), 1, 3); d.best = nums(p.best, Object.keys(D.RACES), 1, 1e4, false);
   d.miss = nums(p.miss, Object.keys(D.MISSIONS), 0, 6); d.turfs = nums(p.turfs, Object.keys(D.TURFS), 1, 1); d.biz = nums(p.biz, Object.keys(D.BIZ), 1, 10); d.hi = nums(p.hi, ['snake', 'brick', 'stars', 'dance', 'rush'], 0, 1e9);
-  d.fish = nums(p.fish, D.FISH.map(f => f[0]), 1, 1e6); if (Array.isArray(p.chips)) d.chips = [...new Set(p.chips.filter(i => int(i, 0, 59)))];
+  d.fish = nums(p.fish, D.FISH.map(f => f[0]), 1, 1e6); if (Array.isArray(p.chips)) d.chips = [...new Set(p.chips.filter(i => int(i, 0, 79)))];
   if (Array.isArray(p.goals)) d.goals = p.goals.filter(g => g && D.GOALS.some(q => q[0] === g.k) && num(g.n, 1e9) && g.n > 0 && num(g.b, 1e12)).slice(0, 3).map(g => ({ k: g.k, n: g.n, b: g.b }));
-  if (num(p.scrap, 1e6)) d.scrap = Math.max(0, Math.floor(p.scrap)); if (int(p.ins, 0, 3)) d.ins = p.ins;
+  if (Array.isArray(p.seen)) d.seen = [...new Set(p.seen.filter(k => has(REGIONS, k)))]; if (num(p.scrap, 1e6)) d.scrap = Math.max(0, Math.floor(p.scrap)); if (int(p.ins, 0, 3)) d.ins = p.ins;
   if (int(p.tut, 0, 99)) d.tut = p.tut; if (Array.isArray(p.hats)) d.hats = p.hats.filter(h => has(D.HATS, h)).slice(0, 20); if (has(D.HATS, p.hat)) d.hat = p.hat;
   if (num(p.tod, 24) && p.tod >= 0) d.tod = p.tod; if (int(p.arena, 0, 9999)) d.arena = p.arena; if (int(p.station, 0, 3)) d.station = p.station; if (int(p.gfx, 0, 2)) d.gfx = p.gfx; if (typeof p.daily === 'string') d.daily = p.daily.slice(0, 10);
   return d;

@@ -1,6 +1,6 @@
 // Verkehr, Passanten, Tiere und Polizei. Läuft bei jedem Spieler lokal.
 import { tr } from './i18n.js';
-import { VEHICLES, WORLD, COLS, ROWS, blockX, blockZ, roadX, roadZ, clamp, dist, wrapAngle, nearestNode, nextNode, isLand } from './logic.js';
+import { VEHICLES, WORLD, COLS, ROWS, blockX, blockZ, roadX, roadZ, clamp, dist, wrapAngle, nearestNode, nextNode, isLand, onIce, terrain } from './logic.js';
 import { makeFigure, makeVehicle, makeAnimal, makeRam, addRider } from './models.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
@@ -18,16 +18,18 @@ export class Vehicle {
   // Arcade-Fahrphysik. Rückgabe: Stärke eines Aufpralls.
   drive(col, gas, steer, dt, lift = 0, hand = false, nitro = false) {
     const s = this.spec, max = s.max * (this.turbo ? 1.2 : 1) * (this.hp <= 0 ? .35 : 1) * (nitro ? 1.35 : 1), px = this.x, pz = this.z; if (nitro && gas >= 0) gas = 1;
-    if (gas) this.v += gas * s.acc * (nitro ? 2 : 1) * (gas * this.v < 0 ? 2.4 : 1) * dt; else this.v -= this.v * Math.min(1, 1.1 * dt);
+    // Gas wirkt nur bis zur Höchstgeschwindigkeit. Früher kam es auch darüber noch dazu, dadurch wurden Jetskis endlos schneller.
+    if (gas) { const w = gas * s.acc * (nitro ? 2 : 1) * (gas * this.v < 0 ? 2.4 : 1) * dt; this.v = w > 0 ? Math.max(this.v, Math.min(max, this.v + w)) : this.v + w; } else this.v -= this.v * Math.min(1, 1.1 * dt);
     if (this.v > max) this.v = Math.max(max, this.v - 14 * dt); this.v = Math.max(this.v, -max * .4); if (hand) this.v -= this.v * .55 * dt; if (!gas && Math.abs(this.v) < .3) this.v = 0;
     this.h = wrapAngle(this.h - steer * s.turn * (hand ? 1.45 : 1) * dt * clamp(Math.abs(this.v) / 7, 0, 1) * (this.v < 0 ? -1 : 1));
-    const miss = wrapAngle(this.h - this.mh); this.mh = Math.abs(this.v) < 4 ? this.h : wrapAngle(this.mh + miss * Math.min(1, (hand ? 1.5 : s.boat ? 3 : this.slip > .3 ? 3.2 : 9) * dt)); this.slip = Math.abs(wrapAngle(this.h - this.mh)); if (this.slip > 1.2) this.v -= this.v * .8 * dt;
+    const miss = wrapAngle(this.h - this.mh); this.mh = Math.abs(this.v) < 4 ? this.h : wrapAngle(this.mh + miss * Math.min(1, (hand ? 1.5 : s.boat ? 3 : onIce(this.x, this.z, this.y) ? 1.1 : this.slip > .3 ? 3.2 : 9) * dt)); this.slip = Math.abs(wrapAngle(this.h - this.mh)); if (this.slip > 1.2) this.v -= this.v * .8 * dt;
+    const low = .6 + (this.slope ? (s.len + s.r) * .36 : 0); // auf Rampen ragt die Nase schon über die obere Kante
     const mx = Math.sin(this.mh), mz = Math.cos(this.mh); let impact = 0; const n = Math.max(1, Math.ceil(Math.abs(this.v) * dt / .6)), sx = Math.sin(this.h), cz = Math.cos(this.h);
     for (let i = 0; i < n; i++) {
       this.x += mx * this.v * dt / n; this.z += mz * this.v * dt / n;
       for (const e of [1, -1]) {
         const ox = sx * s.len * e, oz = cz * s.len * e, p = { x: this.x + ox, z: this.z + oz }, ax = p.x, az = p.z;
-        this.v = this.g.wreck.ram(this, p, s.r); if (!col.push(p, s.r, this.y + .6, this.y + 1.5)) continue;
+        this.v = this.g.wreck.ram(this, p, s.r); if (!col.push(p, s.r, this.y + low, this.y + low + .9)) continue;
         const dx = p.x - ax, dz = p.z - az, along = Math.abs(dx * mx + dz * mz) / (Math.hypot(dx, dz) || 1); this.x += dx; this.z += dz;
         if (along > .35 && Math.sign(dx * mx + dz * mz) === -Math.sign(this.v)) { impact = Math.max(impact, Math.abs(this.v) * along); this.v *= along > .7 ? -.25 : .7; } else this.v *= .985;
       }
@@ -38,7 +40,7 @@ export class Vehicle {
   }
   settle(col, dt, lift = 0) {
     if (this.spec.boat) { this.y = -.95; this.tilt = -this.v * .004; return; }
-    let gr = col.ground(this.x, this.z, .5, this.y + .75); const slope = col.slope; if (this.spec.fly) gr = Math.max(gr, -.5);
+    let gr = col.ground(this.x, this.z, .5, this.y + .75); const slope = this.slope = col.slope; if (this.spec.fly) gr = Math.max(gr, -.5);
     if (this.spec.fly && lift !== null) { this.vy += (lift * 13 - this.vy) * Math.min(1, 5 * dt); const c = col.ceiling(this.x, this.z, 1, this.y + 1.5); if (this.vy > 0 && this.y + 2 > c) this.vy = 0; } else {
       if (this.y <= gr + .03 || (slope && this.vy <= 0 && this.y - gr < .5)) { // am Boden: Schwung der Rampe merken
         this.up = slope && gr > this.y ? Math.min(15, (gr - this.y) / (dt || 1)) : slope ? this.up * .9 : this.up * .5; this.y = Math.max(gr, slope ? gr : this.y); this.vy = 0; this.air = 0; this.tilt += ((slope ? -Math.atan2(this.up, Math.max(4, Math.abs(this.v))) : 0) - this.tilt) * Math.min(1, 10 * dt); return;
@@ -65,7 +67,7 @@ export class Actors {
     for (let i = 0; i < 7; i++) this.addAnimal('bird', 0, 0, 11);
     for (let i = 0; i < 6; i++) this.addAnimal(i % 2 ? 'cat' : 'dog', blockX(i % 3), blockZ(i < 3 ? 1 : 3), 4);
   }
-  park(p) { this.cars.push(new Vehicle(this.g, p.type, p.color, p.x, p.z, p.h, { free: p.free, home: p })); }
+  park(p) { this.cars.push(new Vehicle(this.g, p.type, p.color, p.x, p.z, p.h, { free: p.free, home: p, y: p.y || 0 })); }
   addTraffic(type) {
     const i = Math.floor(rand(0, COLS)), j = Math.floor(rand(0, ROWS + 1)), v = new Vehicle(this.g, type, type === 'police' ? 0xffffff : pick(CARC), 0, 0, Math.PI / 2);
     v.ai = { mode: 'traffic', i: i + 1, j, dx: 1, dz: 0, wait: 0, leg: 1 }; const w = this.lane(v.ai); v.x = w.x - rand(4, 36); v.z = w.z; v.rider = addRider(v.mesh, type, pick(CARC), Math.floor(rand(0, 40))); this.cars.push(v); return v;

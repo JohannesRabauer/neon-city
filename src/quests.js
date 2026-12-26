@@ -2,14 +2,14 @@
 import { tr } from './i18n.js';
 import * as THREE from 'three';
 import * as D from './data.js';
-import { dist, clamp, wrapAngle, rng, isLand, onRoad, nearestNode, roadX, roadZ, blockX, blockZ, COLS, ROWS, VEHICLES } from './logic.js';
+import { dist, clamp, wrapAngle, rng, isLand, onRoad, nearestNode, roadX, roadZ, blockX, blockZ, COLS, ROWS, VEHICLES, terrain, FLOOR } from './logic.js';
 import { Vehicle } from './actors.js';
 import { makeFigure, makeVehicle, addRider, addHat, label, Geo, group } from './models.js';
 import { sfx } from './audio.js';
 import { usd } from './ui.js';
 
 const rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
-const RIVAL = { car: [0, 19, 27, 36], boat: [0, 25, 31, 37], fly: [0, 21, 27, 32], foot: [0, 6.4, 7.6, 9] };
+const RIVAL = { car: [0, 18, 28, 37], boat: [0, 16, 20, 23], fly: [0, 21, 27, 31], foot: [0, 6.4, 7.6, 9] };
 
 export class Quests {
   constructor(g) {
@@ -26,7 +26,8 @@ export class Quests {
     w.buildings.filter(b => b.kind === 'shop').slice(0, 10).forEach((b, i) => put(b.x + (i % 2 ? 7 : -7), 5.7, b.z + 2)); for (const k of ['isle1', 'isle2', 'isle3', 'isle4', 'nw', 'ne', 'west', 'east', 'light', 'pier']) put(D.PLACES[k][0] + 1.5, 1, D.PLACES[k][1] - 3);
     for (const [x, z] of [[-62, 208], [160, 235], [-160, 250], [118, 300], [-150, 420], [100, 440]]) put(x, -.2, z); while (P.length < 60) { const k = P.length % 3, x = k ? rand2(r, -235, 235) : rand2(r, -120, 70), z = k === 1 ? rand2(r, 156, 182) : k ? rand2(r, -145, -134) : rand2(r, 292, 412), q = { x, z }; if (isLand(x, z) && !w.col.push(q, 1, .5, 2)) put(x, 1, z); }
     for (const p of P) for (const c of w.col.query(p[0] - .5, p[2] - .5, p[0] + .5, p[2] + .5)) if (c.ramp !== undefined) p[1] = Math.max(p[1], w.col.ground(p[0], p[2], .1, 20) + 1); // nicht in Rampen verstecken
-    this.chips = P.map(([x, y, z], i) => { const m = new THREE.Mesh(this.gem, this.gemM.chip); m.position.set(x, y, z); m.visible = false; this.g.scene.add(m); return { i, x, y, z, m, S: y > 3 ? w.buildings.find(b => Math.abs(b.x - x) < 14 && Math.abs(b.z - z) < 12)?.S : null }; });
+    for (const [x, z] of [[60, -432], [100, -400], [-100, -440], [-160, -500], [180, -500], [150, -262], [620, 150], [620, -150], [372, -104], [345, 120], [-500, -10], [-530, 48], [-620, -130], [-620, 170], [-350, 175], [405, 545], [480, 470], [270, 645], [525, 645]]) put(x, terrain(x, z) + 1, z); put(-520, FLOOR + 1.4, 140); P[70][1] = 19; P[75][1] = 27; // 20 weitere in den neuen Gebieten
+    this.chips = P.map(([x, y, z], i) => { const m = new THREE.Mesh(this.gem, this.gemM.chip); m.position.set(x, y, z); m.visible = false; this.g.scene.add(m); return { i, x, y, z, m, S: y > 3 && Math.abs(x) < 240 && z > -150 ? w.buildings.find(b => Math.abs(b.x - x) < 14 && Math.abs(b.z - z) < 12)?.S : null }; });
   }
   place(p) { const { world, pl } = this.g; if (Array.isArray(p)) return { x: p[0], z: p[1] }; if (p.startsWith('shop:')) { const b = world.shops[p.slice(5)]; return { x: b.door.x, z: b.door.z + 1 }; } if (p.startsWith('rand')) { const [, a, b] = p.split(':').map(Number); return this.g.spot(a, b); } const q = D.PLACES[p]; return { x: q[0], z: q[1] }; }
 
@@ -87,12 +88,12 @@ export class Quests {
     for (const f of this.flags) { const own = !!me.turfs[f.id]; f.red.visible = !own; f.green.visible = own; f.red.rotation.y = f.green.rotation.y = Math.sin(g.time + f.x) * .4; }
     for (const c of this.chips) { const has = me.chips.includes(c.i); c.m.visible = !has && dist(c.x, c.z, pl.x, pl.z) < 90; if (c.m.visible) { const y = c.m.position.y = c.S?.razed ? 1.6 : c.y; c.m.rotation.y = g.time * 2.4; if (dist(c.x, c.z, pl.x, pl.z) < (car ? 2.8 : 1.6) && Math.abs(y - pl.y - 1) < 2.6) this.chip(c); } }
     for (const h of [...this.hearts]) { h.t -= dt; h.m.rotation.y = g.time * 3; if (dist(h.x, h.z, pl.x, pl.z) < 1.9 || h.t < 0) { if (h.t >= 0) { g.heal(22); sfx.pet(); } h.m.removeFromParent(); this.hearts.splice(this.hearts.indexOf(h), 1); } }
-    for (const i of [...this.items]) { i.m.rotation.y = g.time * 2.5; if (dist(i.x, i.z, pl.x, pl.z) < (car ? 3 : 1.7) && pl.y < 3) { i.m.removeFromParent(); this.items.splice(this.items.indexOf(i), 1); sfx.cash(); g.fx.spark(i.x, 1, i.z, 14, 0xffd84d, 5, .5); } }
+    for (const i of [...this.items]) { i.m.rotation.y = g.time * 2.5; if (dist(i.x, i.z, pl.x, pl.z) < (car ? 3 : 1.7) && Math.abs(pl.y - Math.max(0, terrain(i.x, i.z))) < 3) { i.m.removeFromParent(); this.items.splice(this.items.indexOf(i), 1); sfx.cash(); g.fx.spark(i.x, 1, i.z, 14, 0xffd84d, 5, .5); } }
     if (this.npc) { const { o, f, k } = this.npc; o.rotation.y = Math.atan2(pl.x - o.position.x, pl.z - o.position.z); if (k === 'taxi') f.userData.arm.rotation.x = -2.7 + Math.sin(g.time * 7) * .35; }
     if (this.race) this.raceStep(dt); if (a) this.step(dt, a); else { this.events(dt); this.tutorial(); } this.goals();
   }
   step(dt, a) {
-    const g = this.g, { pl, car } = g, s = a.s, st = a.st; if (!s || this.a !== a) return; if (s.rush && a.left <= dt) { this.rushEnd(a); return; } if (a.left > 0 && (a.left -= dt) <= 0) { this.fail(tr('Die Zeit ist abgelaufen.')); return; } const at = (r, y = 5) => dist(st.p.x, st.p.z, pl.x, pl.z) < r && pl.y < y;
+    const g = this.g, { pl, car } = g, s = a.s, st = a.st; if (!s || this.a !== a) return; if (s.rush && a.left <= dt) { this.rushEnd(a); return; } if (a.left > 0 && (a.left -= dt) <= 0) { this.fail(tr('Die Zeit ist abgelaufen.')); return; } const at = (r, y = 5) => dist(st.p.x, st.p.z, pl.x, pl.z) < r && Math.abs(pl.y - Math.max(0, terrain(st.p.x, st.p.z))) < y;
     if (s.demo) { const S = g.world.things.get(s.demo[0]); if (S.lost * 100 >= s.pct) { const cut = Math.min(a.pay * .6, g.wreck.coll * .04); if (cut > 5) { a.pay -= cut; g.ui.toast(tr`Schaden an Nachbarn: ${usd(Math.round(cut))} weniger Lohn`, 'bad'); } g.fx.firework(S.x, S.z, 12); this.next(); } }
     else if (s.go) { if (at(7.5) && (!car || Math.abs(car.v) < 12)) { if (s.veh && !car) { if (!st.hint) { st.hint = 1; g.ui.toast(tr('Du brauchst dafür ein Fahrzeug.'), 'bad'); } } else { sfx.pet(); g.fx.spark(st.p.x, 1, st.p.z, 30, 0x37ff9f, 7, .7); this.next(); } } }
     else if (s.get) { if (!this.items.length) this.next(); } else if (s.steal) { if (car === st.v) { if (s.loan) a.loan = car; this.next(); } else if (!g.actors.cars.includes(st.v)) this.fail(tr('Das Fahrzeug ist weg.')); }
@@ -142,7 +143,7 @@ export class Quests {
   beginRace(id, c, cb, mp) {
     const g = this.g, R = D.RACES[id], P = []; for (let l = 0; l < R.laps; l++) P.push(...R.pts.slice(l ? 1 : 0)); if (g.building) g.toggleBuild(); const [x, z, y = 0] = P[0], h = Math.atan2(P[1][0] - x, P[1][1] - z); g.actors.clear(); if (g.car && (mp !== undefined || R.kind === 'foot' || !this.fits(g.car, R.kind))) g.leave(true);
     if (R.kind !== 'foot' && !g.car) { const t = { car: ['', 'city', 'sport', 'sport'][c], boat: c > 1 ? 'boat' : 'jet', fly: 'flyer' }[R.kind], own = g.me.cars.filter(q => q.hp > 0 && this.fits({ spec: VEHICLES[q.type], type: q.type }, R.kind)).sort((p, q) => VEHICLES[q.type].max - VEHICLES[p.type].max)[0]; if (this.loan && this.loan !== g.car) g.actors.drop(this.loan); if (own && mp === undefined && VEHICLES[own.type].max >= VEHICLES[t].max) { g.callCar(own, true); g.car = g.actors.cars.find(v => v.own === own); } else { const v = new Vehicle(g, t, 0xff3df2, x, z, h, { free: true, turbo: c > 2 }); g.actors.cars.push(v); this.loan = v; g.car = v; } g.car.ai = null; }
-    if (g.car) Object.assign(g.car, { x, z, y: R.kind === 'fly' ? y : R.kind === 'boat' ? -.95 : 0, h, mh: h, v: 0, vy: 0, hp: Math.max(60, g.car.hp), stun: 0 }); else Object.assign(g.pl, { x, z, y: 0, sy: 0, vy: 0, h }); g.yaw = h; g.pitch = .26; g.nitro = 1; g.lock = true;
+    if (g.car) Object.assign(g.car, { x, z, y: R.kind === 'fly' ? y : R.kind === 'boat' ? -.95 : terrain(x, z), h, mh: h, v: 0, vy: 0, hp: Math.max(60, g.car.hp), stun: 0 }); else Object.assign(g.pl, { x, z, y: 0, sy: 0, vy: 0, h }); g.yaw = h; g.pitch = .26; g.nitro = 1; g.lock = true;
     for (const v of [...g.actors.cars]) if (v !== g.car && v.ai?.mode === 'traffic' && dist(v.x, v.z, x, z) < 45) g.actors.relocate(v);
     if (mp !== undefined) { const s = (mp % 3 - 1) * 3.4, b = Math.floor(mp / 3) * 6; g.car.x += Math.cos(h) * s - Math.sin(h) * b; g.car.z += -Math.sin(h) * s - Math.cos(h) * b; }
     const rivals = Array.from({ length: mp === undefined ? 4 : 0 }, (_, i) => { const side = (i % 2 ? 1 : -1) * (R.kind === 'boat' ? 6 : 3.4), back = 6 + (i >> 1) * 7, col = [0x19f0ff, 0xffd84d, 0x37ff9f, 0xff5c3a][i], m = R.kind === 'foot' ? makeFigure(col, 0x15152a, i * 3) : makeVehicle({ car: ['', 'city', 'sport', 'hyper'][c], boat: c > 1 ? 'boat' : 'jet', fly: 'flyer' }[R.kind], col); if (R.kind === 'boat') addRider(m, c > 1 ? 'boat' : 'jet', col, i * 3); g.scene.add(m); return { m, x: x - Math.sin(h) * back + Math.cos(h) * side, z: z - Math.cos(h) * back - Math.sin(h) * side, y: R.kind === 'fly' ? y : R.kind === 'boat' ? -.95 : 0, h, v: 0, i: 1, off: side * .55, skill: 1 - i * .035, ph: 0, done: 0 }; });
@@ -153,10 +154,10 @@ export class Quests {
   rank() { const r = this.race, { pl } = this.g, my = r.i * 1e4 - dist(pl.x, pl.z, ...(r.P[r.i] || r.P[r.n]).slice(0, 2)); return 1 + r.rivals.filter(q => q.done || q.i * 1e4 - dist(q.x, q.z, ...(r.P[q.i] || r.P[r.n]).slice(0, 2)) > my).length; }
   raceStep(dt) {
     const r = this.race, g = this.g, { pl } = g; r.t += dt; const k = Math.ceil(-r.t); if (r.t < 0) { if (k < r.tick && k <= 3) { r.tick = k; g.ui.banner(String(k), '', 'count'); sfx.tick(); } } else if (g.lock) { g.lock = false; g.ui.banner(tr('LOS!'), '', 'count'); sfx.go(); }
-    const show = (m, p) => { m.visible = !!p; if (!p) return; const s = r.rad * .8; m.position.set(p[0], r.R.kind === 'fly' ? p[2] : r.R.kind === 'foot' ? 1.4 : 3, p[1]); m.scale.setScalar(s); const q = r.P[Math.max(0, r.P.indexOf(p) - 1)]; m.rotation.y = Math.atan2(p[0] - q[0], p[1] - q[1]); }; show(this.ring, this.cp()); show(this.ring2, this.cp(1));
+    const show = (m, p) => { m.visible = !!p; if (!p) return; const s = r.rad * .8; m.position.set(p[0], r.R.kind === 'fly' ? p[2] : (r.R.kind === 'foot' ? 1.4 : 3) + Math.max(0, terrain(p[0], p[1])), p[1]); m.scale.setScalar(s); const q = r.P[Math.max(0, r.P.indexOf(p) - 1)]; m.rotation.y = Math.atan2(p[0] - q[0], p[1] - q[1]); }; show(this.ring, this.cp()); show(this.ring2, this.cp(1));
     if (r.t > 0) for (const q of r.rivals) {
       const p = r.P[q.i]; if (!p) { q.v *= 1 - dt; continue; } const nx = r.P[Math.min(r.n, q.i + 1)], d = dist(q.x, q.z, p[0], p[1]), a = Math.atan2(p[0] - q.x, p[1] - q.z), turn = Math.abs(wrapAngle(Math.atan2(nx[0] - p[0], nx[1] - p[1]) - a)), gap = (r.i - q.i) * 60, base = RIVAL[r.R.kind][r.c] * (r.R.k || 1) * (r.R.kind === 'foot' ? 1 : 1 + Math.min(.35, dist(...r.P[q.i - 1].slice(0, 2), p[0], p[1]) / 1200)) * q.skill * (1 + r.R.lvl * .004) * clamp(1 + gap * .0016, .86, 1.12), slow = r.R.kind === 'foot' ? 1 : clamp(1 - turn * .42, .42, 1), top = d < base * 1.1 ? base * (slow + (1 - slow) * d / (base * 1.1)) : base;
-      q.v += clamp(top - q.v, -30 * dt, (r.R.kind === 'foot' ? 14 : 9 + r.c * 2) * dt); q.h += wrapAngle(a - q.h) * Math.min(1, 5 * dt); q.x += Math.sin(a) * q.v * dt; q.z += Math.cos(a) * q.v * dt; if (r.R.kind === 'fly') q.y += (p[2] - q.y) * Math.min(1, dt * .9); if (d < 4) { q.i++; if (q.i > r.n) { q.done = r.t; } } q.ph += q.v * dt * 2.4;
+      q.v += clamp(top - q.v, -30 * dt, (r.R.kind === 'foot' ? 14 : 9 + r.c * 2) * dt); q.h += wrapAngle(a - q.h) * Math.min(1, 5 * dt); q.x += Math.sin(a) * q.v * dt; q.z += Math.cos(a) * q.v * dt; if (r.R.kind === 'fly') q.y += (p[2] - q.y) * Math.min(1, dt * .9); else if (r.R.kind === 'car') q.y += (Math.max(0, terrain(q.x, q.z)) - q.y) * Math.min(1, dt * 12); if (d < 4) { q.i++; if (q.i > r.n) { q.done = r.t; } } q.ph += q.v * dt * 2.4;
     }
     for (const q of r.rivals) { const s = r.R.kind === 'foot' ? q.off * .4 : q.off, X = q.x + Math.cos(q.h) * s, Z = q.z - Math.sin(q.h) * s; q.m.position.set(X, q.y + .06, Z); q.m.rotation.y = q.h; if (r.R.kind === 'foot') q.m.userData.pose(q.ph, r.t > 0 && !q.done ? 1 : 0); q.m.visible = !(q.done && r.t - q.done > 4); if (g.car && r.t > 0 && Math.abs(g.car.y - q.y) < 2 && dist(X, Z, g.car.x, g.car.z) < 2.6) { const b = Math.atan2(g.car.x - X, g.car.z - Z); g.car.x += Math.sin(b) * 3 * dt; g.car.z += Math.cos(b) * 3 * dt; } }
     const p = this.cp(); if (r.t > 0 && p && dist(p[0], p[1], pl.x, pl.z) < r.rad && (r.R.kind !== 'fly' || Math.abs(pl.y - p[2]) < 9)) { r.i++; sfx.tick(); g.fx.spark(p[0], pl.y + 2, p[1], 26, 0x19f0ff, 9, .6); g.nitro = Math.min(1, g.nitro + .22); if (r.i > r.n) this.finish(); }
@@ -174,7 +175,7 @@ export class Quests {
     const [title, sub, steps] = pick(list); this.ev = { x: at[0], z: at[1], ttl: 100, title, run: { kind: 'event', title, sub, steps, tier: t, pay, xp, onWin: () => { g.stat('event', 1); me.rep += 2; } } }; sfx.alarm(); g.ui.toast(tr`⚡ ${title} ${sub}. Siehe Karte!`, 'good');
   }
   heart(x, z) { const m = new THREE.Mesh(this.gem, this.gemM.heart); m.position.set(x, .9, z); this.g.scene.add(m); this.hearts.push({ x, z, m, t: 25 }); }
-  chip(c) { const g = this.g; g.me.chips.push(c.i); c.m.visible = false; const n = g.me.chips.length; g.fx.spark(c.x, c.y, c.z, 50, 0xff3df2, 9, .9); sfx.level(); g.addXp(60 + n * 6); g.earn(100 + n * 20, true); g.ui.toast(tr`Neon-Chip ${n}/60`, 'good'); if (n % 10 === 0) { g.earn(n * 250); g.ui.banner(`${n} CHIPS`, 'Bonus!', 'good'); } }
+  chip(c) { const g = this.g; g.me.chips.push(c.i); c.m.visible = false; const n = g.me.chips.length; g.fx.spark(c.x, c.y, c.z, 50, 0xff3df2, 9, .9); sfx.level(); g.addXp(60 + n * 6); g.earn(100 + n * 20, true); g.ui.toast(tr`Neon-Chip ${n}/80`, 'good'); if (n % 10 === 0) { g.earn(n * 250); g.ui.banner(`${n} CHIPS`, 'Bonus!', 'good'); } }
   // --- laufende Ziele ---
   goals() {
     const g = this.g, me = g.me, l = this.level(); while (me.goals.length < 3) { const o = D.GOALS.filter(q => !me.goals.some(x => x.k === q[0]) && (q[0] !== 'ko' || l > 1) && (q[0] !== 'loot' || l > 2) && (q[0] !== 'razed' || l > 5)); const [k, , n, inc] = pick(o); me.goals.push({ k, n: Math.max(1, Math.round(n * (1 + inc * (l - 1) / Math.max(1, n < 10 ? 1 : n / 10)))), b: me.stats[k] || 0 }); }
@@ -186,7 +187,7 @@ export class Quests {
   }
   // Gesamtfortschritt in Prozent
   progress() {
-    const me = this.g.me, s = o => Object.values(o).reduce((a, b) => a + b, 0), f = [[s(me.miss), D.MISSION_COUNT], [s(me.races), Object.keys(D.RACES).length * 3], [Object.keys(me.turfs).length, Object.keys(D.TURFS).length], [s(me.biz), 100], [me.chips.length, 60], [s(me.ach), Object.keys(D.ACH).length * 3], [this.level() - 1, 49], [s(this.g.world.levels), 42], [Object.keys(me.fish).length, D.FISH.length], [Math.min(30, me.arena), 30], [s(me.weapons) - 1, 29]];
+    const me = this.g.me, s = o => Object.values(o).reduce((a, b) => a + b, 0), f = [[s(me.miss), D.MISSION_COUNT], [s(me.races), Object.keys(D.RACES).length * 3], [Object.keys(me.turfs).length, Object.keys(D.TURFS).length], [s(me.biz), 100], [me.chips.length, 80], [s(me.ach), Object.keys(D.ACH).length * 3], [this.level() - 1, 49], [s(this.g.world.levels), 42], [Object.keys(me.fish).length, D.FISH.length], [Math.min(30, me.arena), 30], [s(me.weapons) - 1, 29]];
     return { list: f, pct: f.reduce((a, [x, y]) => a + Math.min(1, x / y), 0) / f.length * 100 };
   }
 }

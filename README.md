@@ -8,17 +8,18 @@ Freies 3D-Open-World-Spiel im Jahr 4000. Läuft direkt im Browser, am PC und am 
 
 ## Was man machen kann
 
-- **Stadt erkunden:** Rostviertel, Stadtzentrum, Goldhügel, Ocean Drive, Neon-Pier mit Riesenrad, Volt Island und fünf versteckte Inseln, zu Fuß, im Auto, im Boot oder in der Luft
+- **Stadt erkunden:** Rostviertel, Stadtzentrum, Goldhügel, Ocean Drive, Neon-Pier mit Riesenrad und Volt Island. Über Hochbrücken geht es zu den Kristallbergen, zum Nova Airport, in den Smaragddschungel und zur Vulkaninsel Ignis
+- **Schwimmen und Tauchen:** Im Meer liegen Korallen, Wracks und 16 Schatztruhen. Die Luft reicht nicht ewig
 - **Alles geht kaputt:** Häuser, Villen, Hochhäuser, Laternen, Palmen, Autos und sogar das Riesenrad. Gebäude zerbröseln in etwa ein Meter große Stücke und stürzen ein, wenn unten zu viel fehlt
 - **Schaden hat Folgen:** Schrott und Kettenbonus bringen Geld, dafür kommt die Polizei. Wer verhaftet wird, zahlt Schadenersatz. Dagegen helfen Versicherung, Rammbock und Flucht. Nanobots bauen die Stadt nach einigen Minuten wieder auf
 - **35 Missionen** von sechs Figuren, von der ersten Paketlieferung bis zum Finale gegen KRONOS
-- **12 Rennstrecken** in je drei Ligen: Auto, Boot, Skyglider und zu Fuß
+- **18 Rennstrecken** in je drei Ligen: Auto, Boot, Skyglider und zu Fuß
 - **9 Jobs** mit je zehn Rängen: Pakete, Taxi, Eilkurier, Crash-Rausch, Abrissfirma, Notarzt, Feuerwehr, Kopfgeld, Personenschutz
 - **9 Reviere** von Banden befreien, endlose Arena-Wellen und zufällige Ereignisse in der Stadt
 - **10 Firmen** kaufen und ausbauen, dazu Häuser und Villen mit Mieteinnahmen
 - **50 Stufen, 8 Skills, 6 Waffen**, 12 kaufbare Fahrzeuge mit Nitro und Driften
 - **Minispiele:** Tanzen, Angeln, Hacken und drei Spielautomaten
-- **Sammeln:** 60 Neon-Chips, alle Fische, 25 Erfolge in Bronze, Silber und Gold
+- **Sammeln:** 80 Neon-Chips, alle Fische, 29 Erfolge in Bronze, Silber und Gold
 - Bauen mit 12 Bauteilen, Villen ausrauben, Bankcoups, der Polizei entkommen, das Rostviertel aufbauen, Tiere streicheln und adoptieren
 - Drei Radiosender mit live erzeugter Musik, Sonnenuntergänge, Regen und Nächte voller Neon
 
@@ -32,11 +33,12 @@ Es beginnt leicht und wird mit jeder Stufe schwerer. Nichts davon ist Pflicht.
 | Umsehen | Maus | rechts wischen |
 | Rennen / Nitro | Shift | Knüppel ganz nach außen / 🔥 |
 | Springen / Driften / Steigflug | Leertaste | ⬆ |
-| Sinkflug | C | ⬇ |
+| Sinkflug / Tauchen | C | ⬇ |
 | Schießen, Waffe wechseln | Maustaste oder G, V oder 1–6 | 💥, Waffenknopf |
 | Benutzen | E | Knopf antippen |
 | Ein- und aussteigen | F | Knopf antippen |
 | Bauen, Drehen, Farbe, Entfernen | B, R, C, X | 🔨 und Knöpfe |
+| Ort für Freunde markieren | K | 📍 |
 | Handy, Karte, Radio, EMP, Hupe | P, M, N, Q, H | 📱, Karte, 📻, ⚡ |
 
 Ruckelt es, hilft unter Handy → Hilfe → Grafik eine niedrigere Stufe.
@@ -45,7 +47,11 @@ Ruckelt es, hilft unter Handy → Hilfe → Grafik eine niedrigere Stufe.
 
 Ein Spieler eröffnet einen Raum und verschickt den Link (oder den fünfstelligen Code). Bis zu 20 Spieler passen in eine Stadt.
 
-Im Mittelpunkt steht, gemeinsam Chaos zu machen:
+**Sich finden:** Jeder Freund hat eine eigene Farbe, einen Namen, der durch Wände zu sehen ist, und einen Punkt am Rand der Minikarte. Mit „Alle zu mir rufen“ springen alle per Tastendruck zusammen. Die große Karte lässt sich zoomen.
+
+**Zehn Team-Aufgaben**, auch allein spielbar: Koloss-Alarm, Schatzsuche, Der große Coup, Reaktor-Wache, Goldtransport, Ringjagd, Feueralarm, Synchron-Schalter, Riesenball und Tanz-Flashmob.
+
+Dazu kommt das gemeinsame Chaos:
 
 - **Team-Chaos:** läuft immer. Jeder Schaden füllt einen gemeinsamen Balken, jede Stufe belohnt alle
 - **Abriss-Party:** zusammen Schadensziele knacken, jede Stufe bringt mehr Zeit. **Abrissliste:** alle markierten Gebäude rechtzeitig zum Einsturz bringen. Beides ohne Polizei, mit schwerem Gerät, auch zum Nachkommen
@@ -83,7 +89,7 @@ Technik: [Three.js](https://threejs.org), PeerJS und Vite. Jeder Push auf `main`
 |---|---|
 | `src/logic.js` | Spielregeln, Preise, Prüfung von Netzwerkdaten |
 | `src/data.js` | Inhalte: Missionen, Rennen, Waffen, Firmen, Erfolge |
-| `src/world.js`, `src/coast.js` | Stadt, Küste und Insel |
+| `src/world.js`, `src/coast.js`, `src/regions.js` | Stadt, Küste, neue Gebiete und Meeresgrund |
 | `src/atmos.js` | Himmel, Meer, Licht, Effekte |
 | `src/quests.js` | Missionen, Jobs, Rennen, Reviere, Ereignisse |
 | `src/combat.js` | Gegner und Waffen |
@@ -93,6 +99,7 @@ Technik: [Three.js](https://threejs.org), PeerJS und Vite. Jeder Push auf `main`
 | `src/actors.js` | Fahrzeuge, Passanten, Tiere, Polizei |
 | `src/game.js` | Spielablauf, Interaktion, Bauen |
 | `src/net.js`, `src/wire.js` | Verbindungen, Umzug des Raums, kompakte Datenpakete |
+| `src/coop.js` | Die zehn Team-Aufgaben |
 | `src/party.js` | Team-Chaos, gemeinsame Runden, Befreien, Kämpfe zwischen Spielern |
 | `src/show.js` | Große Momente: Stufenaufstieg, Festnahme, K. o., Siege |
 | `src/i18n.js`, `src/en.js` | Sprachwahl und englische Texte |

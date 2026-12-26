@@ -1,7 +1,7 @@
 // Spielerzustände als kompakte Bytes: 20 Byte pro Spieler statt rund 150 als Text. Beim Lesen wird alles geprüft.
 import { VEHICLES } from './logic.js';
 import { HATS, WEAPONS } from './data.js';
-const V = Object.keys(VEHICLES), H = Object.keys(HATS), W = Object.keys(WEAPONS), S = 60, SIZE = 20, TAU = Math.PI * 2;
+const V = Object.keys(VEHICLES), H = Object.keys(HATS), W = Object.keys(WEAPONS), S = 45, SIZE = 20, TAU = Math.PI * 2;
 const lim = v => Math.max(-32767, Math.min(32767, Math.round(v * S)));
 export const FLAG = { fire: 1, air: 2, pvp: 4, water: 8 };
 

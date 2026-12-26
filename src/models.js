@@ -128,6 +128,12 @@ export function makeFigure(shirt, pants = 0x27304f, look = 0, police = false) {
     if (k === 6) { la.rotation.x = ra.rotation.x = -.3; ll.rotation.x = -1.7; rl.rotation.x = -1.2; return -.72; }
     la.rotation.x = ra.rotation.x = -.6; ll.rotation.x = rl.rotation.x = -1.5; return -.58;
   };
+  // Schwimmen: prone 0 = auf der Stelle treten, 1 = Kraulen. Arme kreisen, Beine schlagen.
+  g.userData.swim = (phase, prone) => {
+    if (prone > .4) { la.rotation.x = -(phase % 6.283); ra.rotation.x = -((phase + 3.14) % 6.283); ll.rotation.x = Math.sin(phase * 3) * .45; rl.rotation.x = -ll.rotation.x; }
+    else { la.rotation.x = -1.25 + Math.sin(phase) * .45; ra.rotation.x = -1.25 - Math.sin(phase) * .45; ll.rotation.x = Math.sin(phase * 1.3) * .55; rl.rotation.x = -ll.rotation.x; }
+  };
+  g.rotation.order = 'YXZ';
   g.userData.sit = () => { la.rotation.x = ra.rotation.x = -1.1; ll.rotation.x = rl.rotation.x = -1.45; };
   return g;
 }

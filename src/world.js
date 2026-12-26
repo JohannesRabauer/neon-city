@@ -2,6 +2,7 @@ import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { COLS, ROWS, P, ROAD, BLOCK, blockX, blockZ, roadX, roadZ, rng, PIECES, housePrice, baseHeight, isLand } from './logic.js';
 import { buildCoast } from './coast.js';
+import { buildRegions } from './regions.js';
 import { makeThing, mend, kill } from './break.js';
 import { Colliders } from './physics.js';
 import { furnish } from './interiors.js';
@@ -35,7 +36,7 @@ export class World {
       else if (key === '4,2') this.plaza(x, z);
       else this.towers(x, z);
     }
-    this.lamps(); buildCoast(this); this.obj();
+    this.lamps(); buildCoast(this); buildRegions(this); this.obj();
   }
   // Beginnt ein zerstörbares Ding: alles, was danach gebaut wird, gehört dazu. Ohne Angaben endet es.
   obj(kind, x, z, w, d, h, o) { if (!kind) return (Geo.tag = null); const S = makeThing(o?.id ?? this.tn++, kind, { x, z, w, d, h, ...o }); this.things.set(S.id, S); return (Geo.tag = S); }
@@ -43,7 +44,7 @@ export class World {
   solid(x, y, z, w, h, d, list) { const c = this.col.add(Colliders.box(x, y, z, w, h, d)); list?.push(c); if (Geo.tag) { c.S = Geo.tag; Geo.tag.solids.push(c); } return c; }
   ground() {
     const g = new Geo(), e = new Geo(), W = COLS * P + ROAD, D = ROWS * P + ROAD;
-    g.box(0, -2.5, 19, 496, 2.42, 334, 0xffdfae);
+    g.box(0, -8, 19, 496, 7.92, 334, 0xffdfae); g.box(-25, -.06, -140, 14, .07, 18, 0x565f86, 4).box(240, -.06, 25, 18, .07, 14, 0x565f86, 4).box(-240, -.06, -25, 18, .07, 14, 0x565f86, 4); // Zufahrten zu den Hochbrücken
     g.box(0, -.5, 0, W, .5, D, 0x565f86);
     for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) {
       const x = blockX(c), z = blockZ(r);
@@ -56,7 +57,7 @@ export class World {
     for (let j = 0; j <= ROWS; j++) for (let c = 0; c < COLS; c++) for (let k = -2; k <= 2; k++) dash(blockX(c) + k * 7, roadZ(j), 3, .22);
     for (let i = 0; i <= COLS; i++) for (let r = 0; r < ROWS; r++) for (let k = -2; k <= 2; k++) dash(roadX(i), blockZ(r) + k * 7, .22, 3);
     for (let k = 0; k < 60; k++) { // Skyline am Horizont (Norden, Osten, Westen)
-      const a = Math.PI + this.r() * Math.PI + (k % 4 ? 0 : (this.r() - .5) * .5), R = 430 + this.r() * 150, h = 30 + this.r() * 120, w = 18 + this.r() * 24, x = Math.cos(a) * R, z = Math.sin(a) * R;
+      const a = Math.PI + this.r() * Math.PI + (k % 4 ? 0 : (this.r() - .5) * .5), R = 800 + this.r() * 240, h = 60 + this.r() * 200, w = 30 + this.r() * 24, x = Math.cos(a) * R, z = Math.sin(a) * R;
       g.box(x, -2, z, w, h, w, [0x3a3570, 0x4a3a80, 0x33407a][k % 3], 59); e.box(x, h - 2, z, w, 1, w, NEON[k % 5]); for (let q = 0; q < 5; q++) e.box(x, 6 + this.r() * (h - 12), z, w + .4, 1.1, w * (.2 + this.r() * .6), [0xffc46b, 0x19f0ff, 0xff5ca8][q % 3], 51);
     }
     const o = group(g, e, false); o.children[0].receiveShadow = true; this.scene.add(o);

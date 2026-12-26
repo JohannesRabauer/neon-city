@@ -8,8 +8,9 @@ import { Atmos } from './atmos.js';
 import { Combat } from './combat.js';
 import { Quests } from './quests.js';
 import { animateCoast } from './coast.js';
+import { animateRegions } from './regions.js';
 import { setStation, STATIONS } from './music.js';
-import { makeFigure, makeVehicle, makePiece, dispose, label, addHat, makeGun, SEAT } from './models.js';
+import { makeFigure, makeVehicle, makePiece, dispose, addHat, makeGun, SEAT } from './models.js';
 import { Input } from './input.js';
 import { Net, cleanCode } from './net.js';
 import { Party, nearFree } from './party.js';
@@ -21,6 +22,7 @@ import { sfx, unlock, hum } from './audio.js';
 
 const { clamp, dist, wrapAngle } = L, $ = id => document.getElementById(id), pick = a => a[Math.floor(Math.random() * a.length)];
 const SAVE = 'neon-city-save-v1', TOUCH = matchMedia('(pointer:coarse)').matches, SMALL = matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+const LINE = new THREE.CylinderGeometry(.35, .35, 160, 6, 1, true).translate(0, 82, 0);
 const FOE = new THREE.SpriteMaterial({ color: 0xff2050, depthTest: false });
 const TALK = {
   poor: [tr('Danke! Damit kaufe ich neue Energiezellen.'), tr('Du hast ein gutes Herz!'), tr('Das vergisst dir das Viertel nie.')],
@@ -33,7 +35,7 @@ export class Game {
     let raw = null; try { raw = JSON.parse(localStorage.getItem(SAVE)); } catch { /* neuer Spielstand */ }
     this.me = L.cleanPlayer(raw?.me); this.home0 = L.cleanWorld(raw?.world); this.pid = this.me.pid;
     this.time = 0; this.playing = false; this.job = null; this.way = null; this.car = null; this.task = null; this.building = null; this.yaw = 0; this.pitch = .32; this.idle = 9; this.tick = 0; this.rentT = 60; this.saveT = 5; this.pedT = 0;
-    this.last = raw?.t || 0; this.nitro = 1; this.buff = { nitro: 0, power: 0, xp: 0 }; this.lock = false; this.ride = null; this.combo = { drift: 0, idle: 0 }; this.hurtT = 0; this.level = D.levelOf(this.me.xp); this.hp = this.maxHp();
+    this.last = raw?.t || 0; this.nitro = 1; this.breath = 1; this.swim = null; this.pings = []; this.follow = null; this.call = null; this.buff = { nitro: 0, power: 0, xp: 0 }; this.lock = false; this.ride = null; this.combo = { drift: 0, idle: 0 }; this.hurtT = 0; this.level = D.levelOf(this.me.xp); this.hp = this.maxHp();
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !SMALL, powerPreference: 'high-performance' });
     this.ratio = Math.min(devicePixelRatio, SMALL ? 1.5 : 2); r.setPixelRatio(this.ratio); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     const s = this.scene = new THREE.Scene(); 
@@ -118,14 +120,14 @@ export class Game {
     if (e.k === 'smash') { const S = this.wreck.thing(e.s); if (S) this.wreck.smash(S, L.cleanCells(e.c), { remote: true, from }); }
     if (e.k === 'sos') this.party.sos(e, from); if (e.k === 'free' && e.to === this.pid && from !== this.pid) this.show.free(e.name);
     if (e.k === 'mend') { const S = this.wreck.thing(e.s); if (S) this.wreck.mend(S); }
-    if (e.k === 'chat') this.ui.chat(e.name, e.text); if (e.k === 'hit' && from !== this.pid) this.party.hurt(e.dmg, from); if (e.k === 'ko') this.party.showKo(e, from); if (e.k === 'team' && from !== this.pid) this.party.shared(e, from);
+    if (e.k === 'ping') this.pinged(e, from); if (e.k === 'chat') this.ui.chat(e.name, e.text); if (e.k === 'hit' && from !== this.pid) this.party.hurt(e.dmg, from); if (e.k === 'ko') this.party.showKo(e, from); if (e.k === 'team' && from !== this.pid) this.party.shared(e, from);
     if (e.k === 'give' && e.to === this.pid && from !== this.pid) { this.me.money += e.amt; sfx.cash(); this.ui.toast(tr`${e.name} schenkt dir ${usd(e.amt)}`, 'good'); }
   }
   enterWorld(pid, world, taken, broken = {}) { this.save(); if (this.building) this.toggleBuild(); this.pid = pid; this.wreck.reset(); this.world.apply(world); this.wreck.load(broken); for (const k of taken) { const [h, i] = String(k).split(':'); this.world.takeLoot(h, +i, this.time); } }
   exitWorld() { this.pid = this.me.pid; if (this.building) this.toggleBuild(); this.wreck.reset(); this.world.apply(this.home0); }
   say(text) { text = String(text).trim().slice(0, 120); if (text && this.net.on) this.emit({ k: 'chat', name: this.me.name, text }); }
   netState() {
-    const c = this.car, p = this.pl, f = (this.firing && this.hp > 0 ? FLAG.fire : 0) | (!p.ground && !c && !this.pass ? FLAG.air : 0) | (this.party.pvp ? FLAG.pvp : 0), d = this.pass && this.net.players.get(this.pass);
+    const c = this.car, p = this.pl, f = (this.firing && this.hp > 0 ? FLAG.fire : 0) | (!p.ground && !c && !this.pass ? FLAG.air : 0) | (this.party.pvp ? FLAG.pvp : 0) | (this.swim ? FLAG.water : 0), d = this.pass && this.net.players.get(this.pass);
     return { x: c ? c.x : p.x, y: c ? c.y : p.y, z: c ? c.z : p.z, h: c ? c.h : p.h, w: this.actors.stars, c: this.me.shirt, k: this.me.hat, g: this.me.weapon, v: c?.type || null, vc: c?.color || 0, e: this.show.down ? (this.show.down.k === 'bust' ? 5 : 6) : this.emote?.k || 0, f, hp: Math.max(0, this.hp / this.maxHp() * 100), r: d ? d.slot + 1 : 0 };
   }
   removeRemote(p) { p.fig?.removeFromParent(); p.veh?.removeFromParent(); p.bar?.removeFromParent(); if (p.tag) { p.tag.removeFromParent(); p.tag.material.map?.dispose(); p.tag.material.dispose(); } p.fig = p.veh = p.tag = p.bar = null; if (this.pass === p.pid) this.hopOff(); }
@@ -140,14 +142,14 @@ export class Game {
     for (const p of this.net.players.values()) {
       const s = p.next; if (!s || !p.buf.length) continue; const key = `${s.c}|${s.k}|${s.g}`, fresh = !p.tag;
       if (!p.fig || p.key !== key) { p.fig?.removeFromParent(); p.fig = makeFigure(s.c, 0x27304f, p.name.length); addHat(p.fig, s.k); p.gun = makeGun(s.g); p.fig.userData.arm.add(p.gun); p.gun.rotation.x = Math.PI / 2; p.gun.position.set(0, -.62, .72); p.key = key; this.scene.add(p.fig); }
-      if (fresh) { p.tag = label(p.name); this.scene.add(p.tag); p.ph = 0; p.et = 0; p.ft = 0; }
+      if (fresh) { p.tag = new THREE.Mesh(LINE, new THREE.MeshBasicMaterial({ color: new THREE.Color(this.ui.mate(p.slot)), transparent: true, opacity: .34, depthTest: false, depthWrite: false, fog: false })); p.tag.renderOrder = 4; this.scene.add(p.tag); p.ph = 0; p.et = 0; p.ft = 0; }
       const vk = s.v && s.v + s.vc; if (p.vk !== vk || (vk && !p.veh)) { p.veh?.removeFromParent(); p.veh = s.v ? makeVehicle(s.v, s.vc) : null; if (p.veh) this.scene.add(p.veh); p.vk = vk; }
       const drv = s.r && [...this.net.players.values()].find(q => q.slot === s.r - 1), q = drv?.x !== undefined ? drv : s.r && this.net.slot === s.r - 1 ? this.pl : this.sample(p, dt), ox = fresh ? q.x : p.x, oz = fresh ? q.z : p.z; p.x = q.x; p.y = q.y; p.z = q.z; p.h = q.h;
       const k = 1 / (dt || 1), sp = Math.min(60, dist(ox, oz, p.x, p.z) * k); p.vx = sp < 60 ? (p.x - ox) * k : 0; p.vz = sp < 60 ? (p.z - oz) * k : 0; const near = dist(p.x, p.z, this.pl.x, this.pl.z) < 230; p.ph += sp * dt * 2.4; const seat = SEAT[s.v], u = p.fig.userData, S = Math.sin(p.h), C = Math.cos(p.h);
-      p.fig.visible = near && !s.r && (!s.v || !!seat); p.fig.position.set(p.x + (seat ? S * seat[1] : 0), p.y + (seat ? seat[0] : .05), p.z + (seat ? C * seat[1] : 0)); p.fig.rotation.y = p.h; p.gun.visible = !s.v && !s.e;
-      if (s.v) u.sit(); else if (s.e) p.fig.position.y += u.emote(s.e, p.et += dt); else if (s.f & FLAG.air) u.air(); else u.pose(p.ph, sp < .4 ? 0 : clamp(sp / 8, .4, 1));
+      p.fig.visible = near && !s.r && (!s.v || !!seat); p.fig.position.set(p.x + (seat ? S * seat[1] : 0), p.y + (seat ? seat[0] : .05), p.z + (seat ? C * seat[1] : 0)); p.fig.rotation.y = p.h; p.fig.rotation.x = 0; p.gun.visible = !s.v && !s.e && !(s.f & FLAG.water);
+      if (s.v) u.sit(); else if (s.f & FLAG.water) { p.fig.position.y -= .05; this.swimPose(p.fig, p, sp, dt); } else if (s.e) p.fig.position.y += u.emote(s.e, p.et += dt); else if (s.f & FLAG.air) u.air(); else u.pose(p.ph, sp < .4 ? 0 : clamp(sp / 8, .4, 1));
       if (s.f & FLAG.fire && near) { const W = D.WEAPONS[s.g]; if (s.g === 'bat') u.arm.rotation.x = -1.4 + Math.sin(this.time * 16) * 1.2; else { if (!s.v) u.aim(); if ((p.ft -= dt) <= 0) { p.ft = 1 / W.rate; const x = p.x + S * (s.v ? 2.2 : .8) - C * .4, y = p.y + 1.35, z = p.z + C * (s.v ? 2.2 : .8) + S * .4; for (let i = 0; i < Math.min(4, W.n || 1); i++) this.fight.shoot(x, y, z, x + S * 20 + (W.n ? (Math.random() - .5) * 6 : 0), y, z + C * 20 + (W.n ? (Math.random() - .5) * 6 : 0), W.speed, 0, W.color, { show: true, range: Math.min(W.range, 40) }); } } }
-      if (p.veh) { p.veh.visible = near; p.veh.position.set(p.x, p.y + .05, p.z); p.veh.rotation.y = p.h; } p.tag.visible = near; p.tag.position.set(p.x, p.y + 3 + (s.r ? .8 : 0), p.z);
+      if (p.veh) { p.veh.visible = near; p.veh.position.set(p.x, p.y + .05, p.z); p.veh.rotation.y = p.h; } { const d = dist(p.x, p.z, this.pl.x, this.pl.z); p.tag.visible = d > 40 && !s.r && !this.fx.under; p.tag.position.set(p.x, p.y, p.z); p.tag.scale.set(1 + d / 160, 1, 1 + d / 160); }
       const foe = near && this.party.foe(p); if (foe && !p.bar) { p.bar = new THREE.Sprite(FOE); p.bar.renderOrder = 5; this.scene.add(p.bar); } if (p.bar) { p.bar.visible = !!foe; p.bar.position.set(p.x, p.y + 2.5, p.z); p.bar.scale.set(1.5 * Math.max(.02, s.hp / 100), .14, 1); }
     }
   }
@@ -158,6 +160,7 @@ export class Game {
   cells() {
     const r = L.rng(77), geo = new THREE.OctahedronGeometry(.42), mat = new THREE.MeshBasicMaterial({ color: 0x12e6a0 }); this.cellList = [];
     for (let i = 0; i < 45; i++) { const c = i % 9, w = i % 5, s = r() < .5 ? -17.4 : 17.4, k = r() * 30 - 15, a = r() < .5, m = new THREE.Mesh(geo, mat), q = { x: L.blockX(c) + (a ? s : k), z: L.blockZ(w) + (a ? k : s), m, t: 0 }; m.position.set(q.x, 1, q.z); this.scene.add(m); this.cellList.push(q); }
+    const R = Object.values(L.REGIONS).filter(q => q.icon !== '🎡' && q.icon !== '⚡').map(q => q.r); for (let i = 0, k = 0; i < 900 && k < 44; i++) { const [a, b, c, d] = R[k % R.length], x = a + 8 + r() * (b - a - 16), z = c + 8 + r() * (d - c - 16), y = L.terrain(x, z); if (y < 0 || !L.isLand(x, z) || L.lavaAt(x, z, y) || L.LAVA[0][0] < x && x < L.LAVA[0][1] && z > L.LAVA[0][2] && z < L.LAVA[0][3] || Math.abs(L.terrain(x + 2, z) - y) > .3 || Math.abs(L.terrain(x, z + 2) - y) > .3 || this.world.col.push({ x, z }, 1, y + .5, y + 2)) continue; const m = new THREE.Mesh(geo, mat); m.position.set(x, y + 1, z); this.scene.add(m); this.cellList.push({ x, y, z, m, t: 0 }); k++; }
   }
 
   // --- Fahrzeuge ---
@@ -169,6 +172,8 @@ export class Game {
   }
   leave(force) {
     const c = this.car; if (!c || (this.q.race && !force)) return; const { pl, world } = this; this.syncCar(c); let ok = false;
+    if (c.spec.boat) for (const R of [3, 4.5, 6, 7.5, 9]) for (let i = 0; i < 16 && !ok; i++) { const p = { x: c.x + Math.sin(c.h + i * .393) * R, z: c.z + Math.cos(c.h + i * .393) * R }; if (L.isLand(p.x, p.z) && L.isLand(p.x + .5, p.z + .5) && L.isLand(p.x - .5, p.z - .5) && L.terrain(p.x, p.z) < .1 && !world.col.push({ ...p }, .45, .5, 1.9)) { Object.assign(pl, p, { y: 0, vy: 0, sy: 0, h: c.h }); ok = true; } }
+    if (ok) { this.car = null; c.v = 0; hum(null, 0, 0); return; }
     for (const [s, f] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const R = c.spec.r + .9, K = c.spec.len + c.spec.r + .8, p = { x: c.x + Math.cos(c.h) * s * R + Math.sin(c.h) * f * K, z: c.z - Math.sin(c.h) * s * R + Math.cos(c.h) * f * K }, q = { ...p }; if (!world.col.push(q, .45, c.y + .5, c.y + 1.9)) { pl.x = p.x; pl.z = p.z; ok = true; break; } }
     if (!ok) { pl.x = c.x; pl.z = c.z; world.col.push(pl, .45, c.y + .5, c.y + 1.9); } pl.y = c.y + .1; pl.vy = 0; pl.sy = pl.y; pl.h = c.h; this.car = null; c.v *= .3; hum(null, 0, 0);
   }
@@ -177,10 +182,10 @@ export class Game {
   hurtCar(n) { const c = this.car, s = this.q.a?.s; if (!c || c.fuse) return; c.hp = Math.max(this.q.race ? 1 : 0, c.hp - n * (c.spec.tough || 1) * (s?.rush || s?.demo ? .3 : 1)); if (c.hp <= 0) this.wreck.ignite(c); this.syncCar(c); }
   syncCar(v) { if (v.own) Object.assign(v.own, { hp: v.hp, color: v.color, turbo: v.turbo, ram: v.ram || 0 }); }
   callCar(c, quiet) {
-    const { pl } = this, a = this.actors; if (L.VEHICLES[c.type].boat) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); let p = null; for (let r = 4; r < 420 && !p; r += 4) for (let i = 0; i < 24 && !p; i++) { const x = pl.x + Math.cos(i / 24 * 6.283) * r, z = pl.z + Math.sin(i / 24 * 6.283) * r; if (x > -320 && x < 320 && z > -205 && z < 460 && ![[6, 0], [-6, 0], [0, 6], [0, -6], [4, 4], [-4, 4], [4, -4], [-4, -4]].some(o => L.isLand(x + o[0], z + o[1]))) p = { x, z }; } a.cars.push(new Vehicle(this, c.type, c.color, p.x, p.z, 0, { own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); if (!quiet) { this.setWay(p.x, p.z); this.ui.toast(tr`${L.VEHICLES[c.type].name} liegt am Ufer`, 'good'); } return; }
-    if (!L.isLand(pl.x, pl.z) && !quiet) { this.ui.toast(tr('Geh erst an Land.'), 'bad'); return; }
-    if (pl.z > 141) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); const land = (x, z) => [[2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]].every(o => L.isLand(x + o[0], z + o[1])); let q = null;
-      for (let r = 4; r < 80 && !q; r += 3) for (let i = 0; i < 12 && !q; i++) { const x = pl.x + Math.cos(i * .5236) * r, z = pl.z + Math.sin(i * .5236) * r, p = { x, z }; if (land(x, z) && !this.world.col.push(p, 2.2, .5, 2) && !a.cars.some(v => dist(v.x, v.z, x, z) < 4)) q = p; } q ??= { x: pl.x, z: pl.z }; a.cars.push(new Vehicle(this, c.type, c.color, q.x, q.z, 0, { own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); return; }
+    const { pl } = this, a = this.actors; if (L.VEHICLES[c.type].boat) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); let p = null; for (let r = 4; r < 420 && !p; r += 4) for (let i = 0; i < 24 && !p; i++) { const x = pl.x + Math.cos(i / 24 * 6.283) * r, z = pl.z + Math.sin(i / 24 * 6.283) * r; if (x > L.WORLD.x0 + 8 && x < L.WORLD.x1 - 8 && z > L.WORLD.z0 + 8 && z < L.WORLD.z1 - 8 && ![[6, 0], [-6, 0], [0, 6], [0, -6], [4, 4], [-4, 4], [4, -4], [-4, -4]].some(o => L.isLand(x + o[0], z + o[1]))) p = { x, z }; } a.cars.push(new Vehicle(this, c.type, c.color, p.x, p.z, 0, { own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); if (!quiet) { this.setWay(p.x, p.z); this.ui.toast(tr`${L.VEHICLES[c.type].name} liegt am Ufer`, 'good'); } return; }
+    if (this.swim && !quiet) { this.ui.toast(tr('Geh erst an Land.'), 'bad'); return; }
+    if (pl.z > 141 || pl.z < -147 || Math.abs(pl.x) > 247) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); const land = (x, z) => [[2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]].every(o => L.dry(x + o[0], z + o[1]) && Math.abs(L.terrain(x + o[0], z + o[1]) - L.terrain(x, z)) < 1.4); let q = null;
+      for (let r = 4; r < 80 && !q; r += 3) for (let i = 0; i < 12 && !q; i++) { const x = pl.x + Math.cos(i * .5236) * r, z = pl.z + Math.sin(i * .5236) * r, p = { x, z }; if (land(x, z) && !this.world.col.push(p, 2.2, L.terrain(x, z) + .9, L.terrain(x, z) + 2) && !a.cars.some(v => dist(v.x, v.z, x, z) < 4)) q = p; } q ??= { x: pl.x, z: pl.z }; a.cars.push(new Vehicle(this, c.type, c.color, q.x, q.z, 0, { y: Math.max(0, L.terrain(q.x, q.z)), own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); return; }
     const old = a.cars.find(v => v.own === c); if (this.car && this.car === old) return; if (old) { old.mesh.removeFromParent(); a.cars.splice(a.cars.indexOf(old), 1); }
     const n = L.nearestNode(pl.x, pl.z), X = L.roadX(n.i), Z = L.roadZ(n.j), vert = Math.abs(pl.x - X) < Math.abs(pl.z - Z); let best = null;
     for (let k = 0; k < 14; k++) { const o = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 5, p = vert ? { x: X + (pl.x > X ? 4.6 : -4.6), z: clamp(pl.z + o, -120, 120) } : { x: clamp(pl.x + o, -220, 220), z: Z + (pl.z > Z ? 4.6 : -4.6) }; best ??= p; if (!a.cars.some(v => dist(v.x, v.z, p.x, p.z) < 5)) { best = p; break; } }
@@ -209,22 +214,32 @@ export class Game {
 
   // --- Ziele und Fahrpunkte ---
   spot(min, max) { const { pl } = this, o = this.world.buildings.filter(b => { const d = dist(b.door.x, b.door.z, pl.x, pl.z); return b.kind !== 'villa' && d > min && d < max; }), b = pick(o.length ? o : this.world.buildings.filter(q => q.kind === 'shop')); return { x: b.door.x, z: b.z + b.f * 17.5 }; }
-  target() { return this.party.target() || this.q.target(); }
+  target() { return this.party.target() || (this.follow && !this.q.a ? this.friend(this.follow) : this.q.target()); }
+  friend(pid) { const p = this.net.players.get(pid); if (!p?.next) { if (!p) this.follow = null; return null; } return p.x === undefined ? p.next : p; }
+  followMate(pid) { this.follow = this.follow === pid ? null : pid; if (this.follow) this.ui.toast(tr`Der Pfeil zeigt jetzt zu ${this.net.players.get(pid).name}`, 'good'); }
+  // Ort markieren: alle sehen die Markierung. Mit Ruf können sie direkt hinspringen.
+  ping(call, at) {
+    if (!this.net.on || this.pingT > this.time) return; this.pingT = this.time + 1.2; const { pl } = this; let q = at && { x: at.x, z: at.z, y: Math.max(0, L.terrain(at.x, at.z)) };
+    if (call) q = { x: pl.x, y: pl.y, z: pl.z }; if (!q) { const y0 = pl.y + 1.9, dn = Math.sin(this.pitch - .24), k = Math.cos(this.pitch - .24), f = this.world.col.ray(pl.x, y0, pl.z, pl.x + Math.sin(this.yaw) * k * 140, y0 - dn * 140, pl.z + Math.cos(this.yaw) * k * 140) * 140; let d = 3; for (; d < f; d += 2) if (y0 - dn * d < Math.max(L.SEA, L.terrain(pl.x + Math.sin(this.yaw) * k * d, pl.z + Math.cos(this.yaw) * k * d))) break; d = Math.min(d, f); q = { x: pl.x + Math.sin(this.yaw) * k * d, z: pl.z + Math.cos(this.yaw) * k * d }; q.y = Math.max(L.SEA, y0 - dn * d); }
+    const r = v => Math.round(v * 10) / 10; this.emit({ k: 'ping', x: r(q.x), y: r(q.y), z: r(q.z), c: !!call, name: this.me.name });
+  }
+  pinged(e, from) { const me = from === this.pid, p = this.net.players.get(from); this.pings = this.pings.filter(q => q.from !== from); this.pings.push({ from, x: e.x, y: e.y, z: e.z, c: e.c, name: me ? tr('Du') : e.name, slot: me ? this.net.slot : p?.slot ?? 0, t: this.time + (e.c ? 45 : 30) }); this.show.ring(e.x, e.y, e.z, 0xffd84d, 10, 1); sfx.team(); if (me) { this.ui.toast(e.c ? tr('Alle wurden zu dir gerufen') : tr('Markierung für alle gesetzt'), 'good'); return; } if (e.c) { this.call = { pid: from, t: this.time + 45 }; this.ui.banner(tr`${e.name} RUFT EUCH`, tr`Benutzen-Taste drücken und du bist bei ${e.name}`, 'good'); } else this.ui.toast(tr`${e.name} hat einen Ort markiert, ${Math.round(dist(e.x, e.z, this.pl.x, this.pl.z))} m entfernt`, 'good'); }
+  offerCall() { const c = this.call, p = c && this.net.players.get(c.pid); if (!p?.next || c.t < this.time || this.actors.stars || this.q.race || dist(p.next.x, p.next.z, this.pl.x, this.pl.z) < 25) return null; return { d: 50, text: tr`Zu ${p.name} springen`, fn: () => { this.call = null; this.jumpTo(p.pid); } }; }
   setWay(x, z) { this.way = { x: clamp(x, L.WORLD.x0, L.WORLD.x1), z: clamp(z, L.WORLD.z0, L.WORLD.z1) }; this.ui.toast(tr('Route gesetzt'), 'good'); }
-  marker() { if (this.way && !this.q.a && dist(this.pl.x, this.pl.z, this.way.x, this.way.z) < 7) { this.way = null; this.ui.toast(tr('Ziel erreicht'), 'good'); } const t = this.target(); this.beam.visible = !!t && !this.q.race; if (t) { this.beam.position.set(t.x, 30, t.z); this.beam.material.opacity = .22 + Math.sin(this.time * 4) * .07; } }
+  marker() { if (this.way && !this.q.a && dist(this.pl.x, this.pl.z, this.way.x, this.way.z) < 7) { this.way = null; this.ui.toast(tr('Ziel erreicht'), 'good'); } const t = this.target(); this.beam.visible = !!t && !this.q.race; if (t) { this.beam.position.set(t.x, 30 + Math.max(0, L.terrain(t.x, t.z)), t.z); this.beam.material.opacity = .22 + Math.sin(this.time * 4) * .07; } }
   setWeapon(k) { this.me.weapon = k; this.setFigure(); this.ui.toast(`${D.WEAPONS[k].icon} ${D.WEAPONS[k].name}`); }
   nitroOn(c, inp, dt) { const on = !!inp.nitro && this.nitro > .02 && !this.lock && c.hp > 0; this.nitro = clamp(this.nitro + dt * (on ? -.34 / (1 + (this.me.skills.nitro || 0) * .2) / (this.buff.nitro > 0 ? 2 : 1) : .055), 0, 1); if (on) for (const s of [-.6, .6]) this.fx.spark(c.x - Math.sin(c.h) * 2.3 + Math.cos(c.h) * s, c.y + .5, c.z - Math.cos(c.h) * 2.3 - Math.sin(c.h) * s, 1, s > 0 ? 0xff3df2 : 0x19f0ff, 3, .35, 0); this.nitroing = on; return on; }
   drivePoints(c, dt) {
     const k = this.combo, v = Math.abs(c.v); this.km = (this.km || 0) + v * dt; if (this.km > 100) { this.stat('km', .1); this.km = 0; } if (!c.spec.boat && !c.spec.fly && c.slip > .22 && v > 9 && !c.air) { k.drift += c.slip * v * dt * 9; k.idle = 0; this.nitro = Math.min(1, this.nitro + dt * .1); this.ui.combo(`DRIFT ${Math.round(k.drift)}`); if (Math.random() < .5) this.fx.spark(c.x - Math.sin(c.h) * 1.6, .2, c.z - Math.cos(c.h) * 1.6, 1, 0xffc9ee, 2, .5, -1); } else if (k.drift && (k.idle += dt) > .7) { const p = Math.round(k.drift); k.drift = 0; if (p > 40) { const m = Math.round(p * .12); this.stat('drift', p); this.me.money += m; this.addXp(p * .05, true); this.ui.combo(tr`DRIFT ${p} · +${m} $`); } }
     if (c.crash > .3) k.drift = 0; if (!c.spec.boat && !c.spec.fly) { if (c.air > .35) this.airT = c.air; else if (this.airT && !c.air) { const t = this.airT; this.airT = 0; if (t > .6) { const m = Math.round(t * t * 40); this.stat('air', t); this.me.money += m; this.addXp(t * 14, true); this.nitro = Math.min(1, this.nitro + .3); this.fx.shake = .3; this.ui.combo(tr`SPRUNG ${t.toFixed(1)} s · +${m} $`); } } if (c.y < -.8) this.sink(c); }
   }
-  sink(c) { sfx.splash(); this.fx.spark(c.x, -.5, c.z, 80, 0x9be8ff, 10, .9); this.leave(true); if (this.q.race) this.q.fail(tr('Baden gegangen')); this.actors.drop(c); this.ui.toast(c.own ? tr('Platsch! Du kannst dein Fahrzeug am Handy neu rufen.') : tr('Platsch! Das Fahrzeug ist versunken.'), 'bad'); }
+  sink(c) { sfx.splash(); this.fx.spark(c.x, -.8, c.z, 80, 0x9be8ff, 10, .9); this.leave(true); if (this.q.race) this.q.fail(tr('Baden gegangen')); this.actors.drop(c); this.ui.toast(c.own ? tr('Platsch! Du kannst dein Fahrzeug am Handy neu rufen.') : tr('Platsch! Das Fahrzeug ist versunken.'), 'bad'); }
   rideStep(dt, inp) { const r = this.ride, w = this.world.wheel; r.t += dt; r.i ??= Math.round(((-Math.PI / 2 - w.a) / (Math.PI * 2) * 12 % 12 + 12)) % 12; const a = w.a + r.i / 12 * Math.PI * 2, x = 62 + Math.cos(a) * 15, y = 18.4 + Math.sin(a) * 15; Object.assign(this.pl, { x: 62, z: 262, y: 0, sy: 0, vy: 0 }); this.fig.visible = false; this.camera.position.set(x + Math.sin(this.yaw + Math.PI) * 2.6, y - .4, 262 + Math.cos(this.yaw + Math.PI) * 2.6); this.camera.lookAt(x + Math.sin(this.yaw + Math.PI) * 10, y - .4 - Math.sin(this.pitch - .24) * 10, 262 + Math.cos(this.yaw + Math.PI) * 10); if (r.t > 54) { this.act('use'); this.addXp(20); } }
 
   // --- Interaktion ---
   scan() {
-    const { pl, world: w } = this, o = []; if (!this.playing) return null; if (this.ride || this.pass) return { text: tr('Aussteigen') }; if (this.car) return this.q.a?.s?.hack ? this.q.prompt() : null;
-    const add = (p, r, text, fn, pri = 0) => { const d = dist(p.x, p.z, pl.x, pl.z); if (d < r && pl.y < 3.3) o.push({ d: d + pri, text, fn }); };
+    const { pl, world: w } = this, o = []; if (!this.playing) return null; if (this.ride || this.pass) return { text: tr('Aussteigen') }; const cl = this.offerCall(); if (this.car) return this.q.a?.s?.hack ? this.q.prompt() : cl; if (cl) o.push(cl);
+    const add = (p, r, text, fn, pri = 0) => { const d = dist(p.x, p.z, pl.x, pl.z); if (d < r && Math.abs(pl.y - (p.y ?? Math.max(0, L.terrain(p.x, p.z)))) < 3.3) o.push({ d: d + pri, text, fn }); };
     for (const b of w.buildings) {
       if (Math.abs(b.x - pl.x) > 16 || Math.abs(b.z - pl.z) > 16 || b.S.razed) continue; const own = w.owners[b.id], mine = own?.pid === this.pid, isIn = this.inside === b;
       if (b.kind === 'shop') { if (isIn) add(b.desk, 3.2, tr`${b.name} öffnen`, () => this.ui.shop(b)); continue; }
@@ -245,10 +260,11 @@ export class Game {
   unstuck() { if (this.actors.stars) { this.ui.toast(tr('Nicht, solange die Polizei dich sucht.'), 'bad'); return; } if (this.car) this.leave(); Object.assign(this.pl, { x: 0, y: 0, z: 14, vy: 0, sy: 0 }); }
   // --- Mitspieler ---
   rideWith(p) { let n = 0; for (const q of this.net.players.values()) if (q.next?.r === p.slot + 1) n++; if (n > 2) { this.ui.toast(tr('Hier ist kein Platz mehr frei.'), 'bad'); return; } if (this.building) this.toggleBuild(); this.pass = p.pid; this.emote = null; sfx.click(); this.ui.toast(tr`Du fährst bei ${p.name} mit. Du kannst dabei schießen.`, 'good'); }
-  hopOff() { this.pass = null; const { pl } = this, q = nearFree(this, pl.x, pl.z); if (q) Object.assign(pl, q); Object.assign(pl, { vy: 0, sy: pl.y }); }
+  hopOff() { this.pass = null; const { pl } = this, q = nearFree(this, pl.x, pl.z); if (q && Math.abs(q.y - pl.y) < 6) Object.assign(pl, q); Object.assign(pl, { vy: 0, sy: pl.y }); }
   jumpTo(pid) {
-    const p = this.net.players.get(pid), s = p?.next; if (!s) return; if (this.actors.stars) { this.ui.toast(tr('Nicht, solange die Polizei dich sucht.'), 'bad'); return; } if (this.party.live || this.q.race) { this.ui.toast(tr('Während einer Runde geht das nicht.'), 'bad'); return; }
-    const q = nearFree(this, s.x, s.z); if (!q) { this.ui.toast(tr`${p.name} ist gerade auf dem Wasser oder in der Luft.`, 'bad'); return; } if (this.car) this.leave(true); this.pass = this.ride = null; Object.assign(this.pl, { ...q, y: 0, sy: 0, vy: 0 }); this.fx.spark(q.x, 1, q.z, 60, 0x19f0ff, 8, .8); this.ui.close(); this.ui.toast(tr`Du bist jetzt bei ${p.name}`, 'good');
+    const p = this.net.players.get(pid), s = p?.next; if (!s) return; if (this.actors.stars) { this.ui.toast(tr('Nicht, solange die Polizei dich sucht.'), 'bad'); return; } if (this.party.live && !this.party.coop || this.q.race) { this.ui.toast(tr('Während einer Runde geht das nicht.'), 'bad'); return; }
+    let seats = 0; for (const o of this.net.players.values()) if (o.next?.r === p.slot + 1) seats++; if (s.v && seats < 3) { if (this.car) this.leave(true); this.ride = this.swim = null; Object.assign(this.pl, { x: s.x, y: s.y, z: s.z, sy: s.y, vy: 0 }); this.ui.close(); this.rideWith(p); this.fx.spark(s.x, s.y + 1, s.z, 60, 0x19f0ff, 8, .8); return; }
+    const q = !L.dry(s.x, s.z) && s.y < 0 ? { x: s.x + 1.6, y: -2.2, z: s.z } : nearFree(this, s.x, s.z); if (!q) { this.ui.toast(tr`${p.name} ist gerade auf dem Wasser oder in der Luft.`, 'bad'); return; } if (this.car) this.leave(true); this.pass = this.ride = null; this.swim = null; Object.assign(this.pl, { ...q, sy: q.y, vy: 0 }); this.yaw = Math.atan2(s.x - q.x, s.z - q.z); this.fx.spark(q.x, q.y + 1, q.z, 60, 0x19f0ff, 8, .8); this.ui.close(); this.ui.toast(tr`Du bist jetzt bei ${p.name}`, 'good');
   }
   // Andere Fahrzeuge sind fest: Wer dagegenfährt, prallt ab. Jeder rechnet das für sich selbst.
   bumpPlayers(c) {
@@ -262,7 +278,7 @@ export class Game {
     if (!this.playing) return; const ui = this.ui; if (this.show.down || this.show.cur?.stay) { if (['use', 'car', 'click', 'chat'].includes(a)) a === 'chat' && this.net.on ? ui.openChat() : a !== 'click' && this.show.giveUp(); return; } if (a === 'close') { if (ui.open) ui.close(); else if (this.building) this.toggleBuild(); return; }
     if (ui.open) { if ((a === 'phone' || a === 'map') && ui.open.name === tr('Handy')) ui.close(); return; }
     if (this.building) { if (a === 'use' || a === 'place' || a === 'click') return this.place(); if (a === 'rotate') { this.building.r = (this.building.r + 1) % 4; return; } if (a === 'color') { const b = this.building; b.c = PAINT[(PAINT.indexOf(b.c) + 1) % PAINT.length]; return this.selectPiece(b.t); } if (a === 'remove') return this.removeNear(); }
-    if (this.pass && (a === 'use' || a === 'car')) { this.hopOff(); return; } if (/^e\d$/.test(a)) { if (!this.car && !this.pass) this.emote = { k: +a[1], t: 0 }; return; } if (a === 'party' || a === 'joinparty') { if (a === 'party' || !this.party.in) this.party.toggle(); return; }
+    if (this.pass && (a === 'use' || a === 'car')) { this.hopOff(); return; } if (/^e\d$/.test(a)) { if (!this.car && !this.pass) this.emote = { k: +a[1], t: 0 }; return; } if (a === 'ping') { this.ping(); return; } if (a === 'party' || a === 'joinparty') { if (a === 'party' || !this.party.in) this.party.toggle(); return; }
     if (this.ride && (a === 'use' || a === 'car')) { this.ride = null; Object.assign(this.pl, { x: 62, z: 252, y: 0, sy: 0 }); return; }
     if (a === 'weapon') { const w = Object.keys(D.WEAPONS).filter(k => this.me.weapons[k]); this.setWeapon(w[(w.indexOf(this.me.weapon) + 1) % w.length]); return; } if (a === 'radio') { this.me.station = (this.me.station + 1) % 4; setStation(this.me.station); this.ui.toast(`📻 ${STATIONS[this.me.station]}`); return; } if (/^w\d$/.test(a)) { const k = Object.keys(D.WEAPONS)[a[1] - 1]; if (this.me.weapons[k]) this.setWeapon(k); return; }
     if (a === 'use' && this.offer && !this.task) { this.offer.fn(); this.offer = null; } else if (a === 'car') { if (this.car) this.leave(); else { const v = this.nearCar(); if (v) this.enter(v); } }
@@ -300,28 +316,54 @@ export class Game {
     } else if (this.pass) {
       const p = this.net.players.get(this.pass); if (!p?.next?.v || p.x === undefined) this.hopOff(); else { Object.assign(pl, { x: p.x, y: p.y, z: p.z, sy: p.y, vy: 0 }); if (this.idle > .9) this.yaw += wrapAngle(p.h - this.yaw) * Math.min(1, 3 * dt); this.moving = false; }
     } else {
-      this.bumpPlayers(null); const mv = Math.min(1, Math.hypot(inp.x, inp.y)), run = inp.run && !this.building; const water = pl.y < -.7 && !L.isLand(pl.x, pl.z); let sp = (water ? 3.8 : run ? 8.2 : 5) * mv * (me.items.shoes ? 1.25 : 1) * (1 + (me.skills.speed || 0) * .05); if (this.lock) sp = 0; this.moving = sp > .1; if (sp) this.runKm = (this.runKm || 0) + sp * dt; if (this.runKm > 50) { this.stat('run', .05); this.runKm = 0; }
+      this.bumpPlayers(null); const mv = Math.min(1, Math.hypot(inp.x, inp.y)), run = inp.run && !this.building; const ox = pl.x, oz = pl.z, swim = this.swim; let sp = (swim ? (run ? 5.8 : 3.8) : run ? 8.2 : 5) * mv * (me.items.shoes ? 1.25 : 1) * (1 + (me.skills.speed || 0) * .05); if (this.lock) sp = 0; this.moving = sp > .1; if (sp) this.runKm = (this.runKm || 0) + sp * dt; if (this.runKm > 50) { this.stat('run', .05); this.runKm = 0; }
       if (mv) { const a = Math.atan2(Math.sin(this.yaw) * inp.y - Math.cos(this.yaw) * inp.x, Math.cos(this.yaw) * inp.y + Math.sin(this.yaw) * inp.x); pl.h += wrapAngle(a - pl.h) * Math.min(1, 14 * dt); pl.x += Math.sin(a) * sp * dt; pl.z += Math.cos(a) * sp * dt; pl.ph += sp * dt * 2.4; mode = 'walk'; }
-      world.col.push(pl, .45, pl.y + .56, pl.y + 1.9);
+      world.col.push(pl, .45, pl.y + .56, pl.y + 1.9); if (swim) this.shore(ox, oz);
       for (const v of this.actors.cars) { if (Math.abs(v.y - pl.y) > 1.6) continue; for (const e of [-1, 0, 1]) { const x = v.x + Math.sin(v.h) * v.spec.len * e, z = v.z + Math.cos(v.h) * v.spec.len * e, d = dist(pl.x, pl.z, x, z), R = v.spec.r + .35; if (d < R && d > .001) { pl.x = x + (pl.x - x) / d * R; pl.z = z + (pl.z - z) / d * R; } } } world.col.push(pl, .45, pl.y + .56, pl.y + 1.9);
       pl.x = clamp(pl.x, L.WORLD.x0, L.WORLD.x1); pl.z = clamp(pl.z, L.WORLD.z0, L.WORLD.z1);
+      if (this.swim) { mode = this.swimStep(dt, inp, sp); if (!this.swim) mode = 'air'; } else {
       if (inp.jump && pl.ground && !this.lock) { pl.vy = me.items.jump ? 13.5 : 9.2; pl.ground = false; sfx.jump(); }
       const g = world.col.ground(pl.x, pl.z, .3, pl.y + .56); pl.vy -= 25 * dt; let y = pl.y + pl.vy * dt; if (pl.vy > 0) { const ceil = world.col.ceiling(pl.x, pl.z, .3, pl.y + 1.8); if (y + 2 > ceil) { y = Math.max(g, ceil - 2); pl.vy = 0; } }
-      if (y <= g) { if (g < -.7 && pl.vy < -6) { sfx.splash(); this.fx.spark(pl.x, -.6, pl.z, 40, 0x9be8ff, 7, .7); } y = g; pl.vy = 0; pl.ground = true; } else if (pl.ground && pl.vy <= 0 && pl.y - g < .56) { y = g; pl.vy = 0; } else pl.ground = false;
-      pl.y = y; pl.sy = pl.ground ? pl.sy + (y - pl.sy) * Math.min(1, 16 * dt) : y; if (!pl.ground) mode = 'air'; else if (mode === 'walk') mode = run ? 'run' : 'walk';
+      if (g < -3 && y < -1.7) this.splash(); // ins Wasser gefallen
+      if (y <= g) { y = g; pl.vy = 0; pl.ground = true; } else if (pl.ground && pl.vy <= 0 && pl.y - g < .56) { y = g; pl.vy = 0; } else pl.ground = false;
+      pl.y = y; pl.sy = pl.ground ? pl.sy + (y - pl.sy) * Math.min(1, 16 * dt) : y; if (!pl.ground) mode = 'air'; else if (mode === 'walk') mode = run ? 'run' : 'walk'; }
     }
-    const sit = c && SEAT[c.type]; this.fig.visible = !c && !this.pass || !!sit; this.fig.position.set(pl.x + (sit ? Math.sin(c.h) * sit[1] : 0), pl.sy + (sit ? sit[0] : .05), pl.z + (sit ? Math.cos(c.h) * sit[1] : 0)); this.fig.rotation.y = c ? c.h : pl.h;
-    const u = this.fig.userData; if (sit) u.sit(); else if (mode === 'air') u.air(); else u.pose(pl.ph, mode === 'idle' ? 0 : mode === 'run' ? 1 : .65); this.gun.visible = !this.building && !c; const dn = this.show.down; if (dn) { this.fig.visible = true; this.fig.position.y += u.emote(dn.k === 'bust' ? 5 : 6, this.time); this.gun.visible = false; } else if (this.emote) { this.emote.t += dt; if (c || this.pass || this.moving || this.firing || mode === 'air') this.emote = null; else { this.fig.position.y += u.emote(this.emote.k, this.emote.t); this.gun.visible = false; } } if (!c && (this.firing || this.fight.swing > 0)) { if (me.weapon === 'bat') this.fig.userData.arm.rotation.x = -2.6 + (.22 - this.fight.swing) * 9; else { u.aim(); this.fig.rotation.y = pl.h; } }
-    this.inside = world.update(pl.x, pl.y, pl.z, this.time); if (c || this.pass) this.inside = null; this.party.update(dt); this.actors.update(dt, this.time); this.wreck.update(dt); this.firing = !!inp.fire && !this.building && !dn && !this.lock && !this.ride; this.fight.update(dt, this.firing); this.q.update(dt); if (this.car !== c) return this.camera_(dt, inp);
+    if (c || this.pass) this.swim = null; if (!this.swim) this.breath = Math.min(1, this.breath + dt * .5); else mode = 'swim';
+    const sit = c && SEAT[c.type]; this.fig.visible = !c && !this.pass || !!sit; this.fig.position.set(pl.x + (sit ? Math.sin(c.h) * sit[1] : 0), pl.sy + (sit ? sit[0] : .05), pl.z + (sit ? Math.cos(c.h) * sit[1] : 0)); this.fig.rotation.y = c ? c.h : pl.h; this.fig.rotation.x = 0;
+    const u = this.fig.userData; if (sit) u.sit(); else if (mode === 'swim') this.swimPose(this.fig, this.swim, this.moving ? 4 : 0, dt); else if (mode === 'air') u.air(); else u.pose(pl.ph, mode === 'idle' ? 0 : mode === 'run' ? 1 : .65); this.gun.visible = !this.building && !c && !this.swim; const dn = this.show.down; if (dn) { this.fig.visible = true; this.fig.position.y += u.emote(dn.k === 'bust' ? 5 : 6, this.time); this.gun.visible = false; } else if (this.emote) { this.emote.t += dt; if (c || this.pass || this.moving || this.firing || mode === 'air') this.emote = null; else { this.fig.position.y += u.emote(this.emote.k, this.emote.t); this.gun.visible = false; } } if (!c && (this.firing || this.fight.swing > 0)) { if (me.weapon === 'bat') this.fig.userData.arm.rotation.x = -2.6 + (.22 - this.fight.swing) * 9; else { u.aim(); this.fig.rotation.y = pl.h; } }
+    this.inside = world.update(pl.x, pl.y, pl.z, this.time); if (c || this.pass) this.inside = null; this.party.update(dt); this.actors.update(dt, this.time); this.wreck.update(dt); this.firing = !!inp.fire && !this.building && !dn && !this.lock && !this.ride && !this.swim; this.fight.update(dt, this.firing); this.q.update(dt); if (this.car !== c) return this.camera_(dt, inp);
     if ((this.hurtT -= dt) < 0) this.heal(7 * dt); for (const k in this.buff) this.buff[k] = Math.max(0, this.buff[k] - dt); if (!c) this.nitro = Math.min(1, this.nitro + dt * .03);
     if (this.task) { const t = this.task; t.t += dt; if (dist(t.x, t.z, pl.x, pl.z) > 1.6) { this.task = null; this.ui.toast(tr('Abgebrochen')); } else if (t.t >= t.dur) { this.task = null; t.done(); } } this.ui.bar(this.task ? this.task.t / this.task.dur : null, this.task?.text);
-    for (const q of this.cellList) { if (q.t > 0) { q.t -= dt; q.m.visible = q.t <= 0; continue; } q.m.rotation.y = this.time * 2; if (dist(q.x, q.z, pl.x, pl.z) < (c ? 2.6 : 1.4) && pl.y < 3) { q.t = 70; q.m.visible = false; me.money += 20; sfx.cash(); this.stat('cells', 1); this.addXp(6, true); this.nitro = Math.min(1, this.nitro + .25); this.heal(8); this.ui.combo(tr('ENERGIEZELLE +20 $')); } }
+    for (const q of this.cellList) { if (q.t > 0) { q.t -= dt; q.m.visible = q.t <= 0; continue; } q.m.rotation.y = this.time * 2; if (dist(q.x, q.z, pl.x, pl.z) < (c ? 2.6 : 1.4) && Math.abs(pl.y - (q.y || 0)) < 3) { q.t = 70; q.m.visible = false; me.money += 20; sfx.cash(); this.stat('cells', 1); this.addXp(6, true); this.nitro = Math.min(1, this.nitro + .25); this.heal(8); this.ui.combo(tr('ENERGIEZELLE +20 $')); } }
     this.marker(); this.ghost(); this.remotes(dt); this.camera_(dt, inp);
     if ((this.rentT -= dt) < 0) { this.rentT = 60; const r = this.income(); if (r) { this.earn(r, true); this.ui.combo(tr`EINNAHMEN +${usd(r)}`); } } if ((this.saveT -= dt) < 0) { this.saveT = 5; this.save(); }
     if ((this.tick -= dt) < 0) { this.tick = .1; this.offer = this.building || this.task || this.lock ? null : this.scan(); if (!dn) this.ui.prompt('p-use', 'E', this.offer?.text); const v = c || this.building || this.pass ? null : this.nearCar(); this.ui.prompt('p-car', 'F', c ? tr('Aussteigen') : v ? (v.own || v.free ? tr`${v.spec.name} fahren` : tr`${v.spec.name} klauen`) : ''); if (dn) this.ui.prompt('p-car', 'F', ''); if (this.playing) this.ui.hud(); }
     if (this.actors.bust > .2 && !this.task) this.ui.bar(this.actors.bust / (c ? 3 : 1.3), tr('Festnahme! Lauf weg!'));
-    animateCoast(world, this.time, dt, this.fx.night); this.fx.update(dt);
+    animateCoast(world, this.time, dt, this.fx.night); animateRegions(world, this, dt); this.explore(dt); this.fx.update(dt);
     hum(c && this.playing ? c.v : null, this.actors.stars && this.actors.units.length ? 1 : 0, this.time);
+  }
+  // --- Schwimmen und Tauchen ---
+  splash() { const { pl } = this; if (pl.vy < -4) { sfx.splash(); this.fx.spark(pl.x, L.SEA + .1, pl.z, 60, 0xbfeeff, 8, .8); this.show.ring?.(pl.x, L.SEA, pl.z, 0xffffff, 3.4, .7); } this.swim = { ph: 0, tilt: 0, t: 0 }; pl.ground = false; if (this.building) this.toggleBuild(); this.emote = null; if (!this.me.stats.swim && !this.told) { this.told = 1; this.ui.toast(document.body.classList.contains('touch') ? tr('Du schwimmst! ⬇ taucht, ⬆ taucht auf.') : tr('Du schwimmst! C taucht, Leertaste taucht auf.'), 'good'); } }
+  // Am Ufer klettert man von selbst heraus, tief unter Wasser ist das Land eine Wand.
+  shore(ox, oz) {
+    const { pl } = this; if (!L.isLand(pl.x, pl.z)) return; const h = Math.atan2(pl.x - ox, pl.z - oz), q = { x: pl.x + Math.sin(h) * .5, z: pl.z + Math.cos(h) * .5 };
+    if (pl.y > -3.3 && L.isLand(q.x, q.z) && L.terrain(q.x, q.z) < .6 && !this.world.col.push({ ...q }, .45, .56, 1.9)) { Object.assign(pl, q, { y: .05, vy: 3.4, ground: false }); this.swim = null; sfx.splash(); this.fx.spark(pl.x, .2, pl.z, 26, 0xbfeeff, 4, .6); } else if (L.isLand(ox, pl.z)) { pl.x = ox; if (L.isLand(ox, pl.z)) pl.z = oz; if (L.isLand(pl.x, pl.z)) { pl.x = ox; pl.z = oz; } } else pl.x = ox;
+  }
+  swimStep(dt, inp, sp) {
+    const { pl, swim: s } = this, top = L.SEA - 1.35, deep = pl.y < top - .5, want = this.lock ? 0 : inp.down ? -3.6 : inp.jump && deep ? 3.9 : deep ? .35 : (top + Math.sin(this.time * 1.7) * .07 - pl.y) * 5; s.t += dt; pl.ground = false;
+    pl.vy += (want - pl.vy) * Math.min(1, (deep ? 5 : 7) * dt); if (inp.jump && !deep && !this.lock && s.t > .5) { pl.vy = this.me.items.jump ? 11 : 9; pl.y = -1.6; this.swim = null; sfx.splash(); this.fx.spark(pl.x, L.SEA + .1, pl.z, 30, 0xbfeeff, 6, .6); return 'swim'; }
+    pl.y = clamp(pl.y + pl.vy * dt, L.FLOOR + .1, 4); pl.sy = pl.y; if (sp) { this.swimKm = (this.swimKm || 0) + sp * dt; if (this.swimKm > 20) { this.stat('swim', .02); this.swimKm = 0; } }
+    if (!deep && sp && Math.random() < .5) this.fx.spark(pl.x - Math.sin(pl.h) * .9, L.SEA + .06, pl.z - Math.cos(pl.h) * .9, 1, 0xe8fbff, 2.4, .5, 5);
+    const under = pl.y + 1.9 < L.SEA - .1, b0 = this.breath; if (under) { if (Math.random() < dt * 5) this.fx.spark(pl.x, pl.y + 1.8, pl.z, 1, 0xd8f8ff, .7, 1.4, -2.6); this.breath = Math.max(0, b0 - dt / (this.me.items.scuba ? 75 : 25)); if (b0 >= .25 && this.breath < .25) this.ui.toast(tr('Die Luft wird knapp. Tauch auf!'), 'bad'); if (!this.breath && (s.hurt = (s.hurt || 0) - dt) < 0) { s.hurt = 1; this.hurt(11); } } else this.breath = Math.min(1, b0 + dt * .45);
+    if (L.isLand(pl.x, pl.z)) this.swim = null; return 'swim';
+  }
+  // Körperlage: beim Schwimmen flach auf dem Wasser, sonst aufrecht. Die Drehung geschieht um die Körpermitte.
+  swimPose(f, s, sp, dt) { s.ph = (s.ph || 0) + dt * (sp > .6 ? 5.4 + sp * .35 : 2.4); s.tilt = (s.tilt || 0) + ((sp > .6 ? 1.38 : 0) - (s.tilt || 0)) * Math.min(1, 6 * dt); const k = Math.sin(s.tilt), a = f.rotation.y; f.rotation.x = s.tilt; f.position.x -= Math.sin(a) * k * 1; f.position.z -= Math.cos(a) * k * 1; f.position.y += k * 1.12; f.userData.swim(s.ph, s.tilt); }
+  // Neue Gebiete, Lava, Taucherkisten
+  explore(dt) {
+    const { pl, me, world } = this; if ((this.expT = (this.expT || 0) - dt) < 0 && this.playing && !this.pass) { this.expT = .5; for (const k in L.REGIONS) { const R = L.REGIONS[k], r = R.r; if (me.seen.includes(k) || pl.x < r[0] || pl.x > r[1] || pl.z < r[2] || pl.z > r[3] || !L.isLand(pl.x, pl.z) || this.show.cur) continue; me.seen.push(k); this.stat('seen', 1); const n = me.seen.length, m = 300 + n * 150, x = 80 + n * 30; this.me.money += m; this.addXp(x, true); this.show.moment({ kind: 'gold', icon: R.icon, title: R.name.toUpperCase(), sub: tr('Neues Gebiet entdeckt'), lines: [[tr('Entdeckt'), `${n}/${Object.keys(L.REGIONS).length}`], [tr('Finderlohn'), m], [tr('Erfahrung'), x, 'xp']], dur: 2.8 }); this.save(); break; } }
+    if (L.lavaAt(pl.x, pl.z, pl.y) && this.playing && (this.lavaT = (this.lavaT || 0) - dt) < 0) { this.lavaT = .5; this.fx.spark(pl.x, pl.y + .3, pl.z, 30, 0xff7a1f, 7, .7); if (this.car) this.hurtCar(12); else { this.hurt(16); pl.vy = 21; pl.y += .1; pl.ground = false; } }
+    for (const c of world.chests) { const d = dist(c.x, c.z, pl.x, pl.z); c.t = Math.max(0, c.t - dt); c.m.visible = !c.t && world.reef.visible && d < 60; if (c.t || d > 95) continue; if (Math.random() < dt * 5) this.fx.spark(c.x + Math.random() - .5, L.SEA + .1, c.z + Math.random() - .5, 2, 0xfff0a8, 1.6, 1.1, .4); if (d < 2.6 && this.swim && pl.y < L.FLOOR + 2.4) { c.t = 300; const m = 250 + this.level.l * 45 + Math.round(Math.random() * 200); me.money += m; this.addXp(60 + this.level.l * 3, true); this.stat('dive', 1); sfx.cash(); this.breath = 1; this.fx.spark(c.x, L.FLOOR + 1.2, c.z, 60, 0xffd84d, 5, 1.2, -1); this.ui.combo(tr`SCHATZTRUHE! +${usd(m)}`); this.party.found?.(c); } }
   }
   camera_(dt, inp) {
     this.yaw -= inp.lx * .0026; this.pitch = clamp(this.pitch + inp.ly * .0024, -.25, 1.35); this.idle = inp.lx || inp.ly ? 0 : this.idle + dt; const { pl, car, world } = this, room = !!this.inside;
@@ -329,19 +371,19 @@ export class Game {
     if (car) { const p = Math.max(.2, this.pitch), k = Math.cos(p) * 9, h = pl.sy + 1.9; if (world.col.ray(pl.x, h, pl.z, pl.x - Math.sin(this.yaw) * k, h + Math.sin(p) * 9, pl.z - Math.cos(this.yaw) * k) < .8) this.duck = .45; } this.duck = Math.max(0, (this.duck || 0) - dt); const duck = !!car && this.duck > 0;
     const V = this.show.view; if (V && !this.idle && !this.show.down) this.show.view = null; if (V) { this.yaw += V.spin * dt; this.pitch += (V.pitch - this.pitch) * Math.min(1, 3 * dt); }
     const pitch = room ? Math.max(this.pitch, .85) : duck ? Math.min(this.pitch, .06) : this.pitch, want = duck ? 5.2 + car.spec.len : car ? 8.6 + Math.abs(car.v) * .07 + car.spec.len : room ? 9 : V ? V.dist : this.building ? 9 : 6.8; this.cp = this.cp === undefined ? pitch : this.cp + (pitch - this.cp) * Math.min(1, 12 * dt);
-    const hy = pl.sy + (car ? 1.9 : 1.8), k = Math.cos(this.cp), X = pl.x - Math.sin(this.yaw) * k * want, Y = Math.max(.4, hy + Math.sin(this.cp) * want), Z = pl.z - Math.cos(this.yaw) * k * want, f = room ? 1 : Math.max(car ? .62 : .12, world.col.ray(pl.x, hy, pl.z, X, Y, Z) * .94);
+    const hy = pl.sy + (car ? 1.9 : 1.8), k = Math.cos(this.cp), X = pl.x - Math.sin(this.yaw) * k * want, Y = this.swim ? (pl.y + 1.9 < L.SEA ? clamp(hy + Math.sin(this.cp) * want, L.FLOOR + .6, L.SEA - .3) : Math.max(L.SEA + .55, hy + Math.sin(this.cp) * want)) : Math.max(L.isLand(pl.x, pl.z) || L.dry(pl.x, pl.z) ? .4 : -.3, hy + Math.sin(this.cp) * want), Z = pl.z - Math.cos(this.yaw) * k * want, f = room ? 1 : Math.max(car ? .62 : .12, world.col.ray(pl.x, hy, pl.z, X, Y, Z) * .94);
     this.cf = this.cf === undefined || f < this.cf ? f : this.cf + (f - this.cf) * Math.min(1, 6 * dt); const q = this.cf; this.camera.position.set(pl.x + (X - pl.x) * q, hy + (Y - hy) * q, pl.z + (Z - pl.z) * q); this.camera.lookAt(pl.x, hy + .3, pl.z);
     // Enge Stelle: Kamera hebt sich über den Kopf, statt ihn ins Bild zu drücken
     const near = Math.hypot(this.camera.position.x - pl.x, this.camera.position.z - pl.z); if (!car && !room && near < 3) { this.camera.position.y = Math.max(this.camera.position.y, hy + (3 - near) * .75); this.camera.lookAt(pl.x + Math.sin(this.yaw) * 4, hy - .2, pl.z + Math.cos(this.yaw) * 4); if (near < .9 && this.fig) this.fig.visible = false; }
     if (!this.playing) { const a = Math.sin(this.time * .06) * .9; this.camera.position.set(Math.sin(a) * 130 + 10, 24 + Math.sin(this.time * .09) * 5, 208 - Math.abs(Math.sin(a)) * 10); this.camera.lookAt(0, 20, 20); return; }
     const sh = this.fx.shake * .5; if (sh) { this.camera.position.x += (Math.random() - .5) * sh; this.camera.position.y += (Math.random() - .5) * sh; } const fv = (innerWidth < innerHeight ? 74 : 62) + (car ? Math.min(16, Math.abs(car.v) * .3) : 0) + (this.nitroing ? 7 : 0); if (Math.abs(fv - this.camera.fov) > .1) { this.camera.fov += (fv - this.camera.fov) * Math.min(1, 5 * dt); this.camera.updateProjectionMatrix(); } if (this.ride) this.rideStep(dt, inp);
-    const sx = Math.round(pl.x / 4) * 4, sz = Math.round(pl.z / 4) * 4; this.sun.target.position.set(sx, 0, sz); const so = this.fx.sunOff || [45, 85, 40]; this.sun.position.set(sx + so[0], so[1], sz + so[2]);
+    const sx = Math.round(pl.x / 4) * 4, sz = Math.round(pl.z / 4) * 4; this.sun.target.position.set(sx, Math.max(0, pl.sy), sz); const so = this.fx.sunOff || [45, 85, 40]; this.sun.position.set(sx + so[0], so[1] + Math.max(0, pl.sy), sz + so[2]);
   }
   frame(dt) {
     const inp = this.input.read(); if (!this.input.enabled) Object.assign(inp, { x: 0, y: 0, jump: false, down: false, run: false, fire: false, nitro: false, lx: 0, ly: 0 });
     if (!this.playing) { this.yaw += dt * .08; this.pitch = .5; } else if (!this.begun) { this.begun = true; this.yaw = this.pl.h = 1.35; this.pitch = .2; }
     // Allein pausiert das Spiel bei offenem Menü, im Mehrspieler läuft es weiter.
-    if (this.playing && this.ui.open && !this.net.on) this.ui.hud(); else this.step(dt * this.show.pace(dt), inp); this.show.update(dt); this.fx.render(); this.quality(dt);
+    if (this.playing && this.ui.open && !this.net.on) this.ui.hud(); else this.step(dt * this.show.pace(dt), inp); this.show.update(dt); this.ui.mates(); this.fx.render(); this.quality(dt);
   }
   quality(dt) { // Auflösung und Schatten bei schwachen Geräten senken
     if (!this.playing || !document.hasFocus()) return; this.qt = (this.qt || 0) + dt; this.qn = (this.qn || 0) + 1; if (this.qt < 4) return; const fps = this.qn / this.qt; this.fps = fps; this.qt = this.qn = 0; if (fps > 32 || this.low >= 3) return; this.low = (this.low || 0) + 1;

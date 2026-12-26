@@ -93,7 +93,7 @@ export function kill(S, list, col) { // liefert wirklich zerstörte Zellen
 }
 // Statik: lose Zellen fallen, zu schwache Stockwerke bringen alles zum Einsturz.
 export function support(S) {
-  const g = S.grid; if (!g || !S.open || S.razed) return { fall: [], crash: null }; const A = g.nx * g.nz, on = new Int8Array(S.n).fill(-1), hang = Math.max(2, Math.round(3.4 / S.k.cs)), span = Math.max(3, Math.round(11 / S.k.cs)), alive = c => S.cells.has(c) && !S.dead[c];
+  const g = S.grid; if (!g || !S.open || S.razed) return { fall: [], crash: null }; const A = g.nx * g.nz, on = new Int8Array(S.n).fill(-1), hang = S.k.span ?? Math.max(2, Math.round(3.4 / S.k.cs)), span = S.k.span ?? Math.max(3, Math.round(11 / S.k.cs)), alive = c => S.cells.has(c) && !S.dead[c];
   for (let l = 0; l < g.ny; l++) { const q = []; for (let c = l * A; c < (l + 1) * A; c++) if (alive(c) && (!l || on[c - A] >= 0 || S.pin?.has(c) && around(g, c).some(n => alive(n) && !S.pin.has(n)))) { on[c] = !l || on[c - A] < 0 || S.wall.has(c - A) ? 0 : on[c - A]; q.push(c); }
     for (let h = 0; h < q.length; h++) { const c = q[h], i = c % g.nx, j = Math.floor(c / g.nx) % g.nz; if (on[c] >= (S.wall.has(c) ? hang : span)) continue; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b, n = u + g.nx * (v + g.nz * l); if (u >= 0 && v >= 0 && u < g.nx && v < g.nz && alive(n) && on[n] < 0) { on[n] = on[c] + 1; q.push(n); } } } }
   const fall = []; for (const c of S.cells) if (!S.dead[c] && on[c] < 0) fall.push(c);

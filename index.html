@@ -22,15 +22,17 @@
     </div>
     <div id="goal" hidden><span></span><button id="goalx" aria-label="Auftrag abbrechen">✕</button></div>
     <div id="topright">
-      <canvas id="mini" width="170" height="170" aria-label="Karte öffnen"></canvas>
+      <canvas id="mini" width="230" height="230" aria-label="Karte öffnen"></canvas>
       <div id="place"></div>
-      <div id="topbtns"><button data-act="phone" title="Handy (P)">📱</button><button data-act="build" title="Bauen (B)">🔨</button><button data-act="radio" title="Radio (N)">📻</button><button data-act="chat" id="chatbtn" title="Chat (Enter)" hidden>💬</button><button data-act="emp" id="empbtn" title="EMP (Q)" hidden>⚡</button></div>
+      <div id="topbtns"><button data-act="phone" title="Handy (P)">📱</button><button data-act="build" title="Bauen (B)">🔨</button><button data-act="radio" title="Radio (N)">📻</button><button data-act="ping" id="pingbtn" title="Ort markieren (K)" hidden>📍</button><button data-act="chat" id="chatbtn" title="Chat (Enter)" hidden>💬</button><button data-act="emp" id="empbtn" title="EMP (Q)" hidden>⚡</button></div>
       <div id="party" hidden><b></b><div></div><button data-act="party"></button></div>
     </div>
     <div id="speed" hidden><span></span><div id="nitro"><i></i></div></div>
     <button id="weapon" data-act="weapon" title="Waffe wechseln (V)"></button>
     <div id="cross" hidden></div><div id="arrow" hidden><i></i><b></b></div><div id="combo"></div><div id="boss" hidden><b></b><span><i></i></span></div>
     <div id="say" hidden><b></b><p></p></div>
+    <div id="mates" aria-hidden="true"></div><div id="breath" hidden><b>🫧</b><span><i></i></span></div>
+    <div id="emo" hidden><button data-act="e1" aria-label="Winken">👋</button><button data-act="e2" aria-label="Tanzen">🕺</button><button data-act="e3" aria-label="Jubeln">🙌</button><button data-act="e4" aria-label="Setzen">🧘</button></div>
     <div id="bar" hidden><i></i><span></span></div>
     <div id="prompts"><button id="p-use" data-act="use" hidden></button><button id="p-car" data-act="car" hidden></button></div>
     <div id="buildbar" hidden><div id="pieces"></div><div id="buildbtns">
@@ -52,7 +54,7 @@
     <button id="play" class="big">Spielen</button>
     <div class="row"><button id="hostbtn">Raum eröffnen</button><input id="code" maxlength="6" placeholder="CODE" aria-label="Raum-Code" autocomplete="off" autocapitalize="characters"><button id="joinbtn">Beitreten</button></div>
     <p id="msg" role="status"></p>
-    <p class="keys"><span class="pc">PC: <kbd>WASD</kbd> laufen/fahren · Maus umsehen · Klick schießen · <kbd>Shift</kbd> rennen/Nitro · <kbd>Leertaste</kbd> springen/driften · <kbd>E</kbd> benutzen · <kbd>F</kbd> Fahrzeug · <kbd>V</kbd> Waffe · <kbd>B</kbd> bauen · <kbd>P</kbd> Handy · <kbd>M</kbd> Karte · <kbd>Enter</kbd> Chat · <kbd>T</kbd> bei Runde mitmachen · <kbd>7</kbd>–<kbd>0</kbd> Gesten</span><span class="mob">Handy: links laufen, rechts umsehen, Knöpfe antippen</span></p>
+    <p class="keys"><span class="pc">PC: <kbd>WASD</kbd> laufen/fahren · Maus umsehen · Klick schießen · <kbd>Shift</kbd> rennen/Nitro · <kbd>Leertaste</kbd> springen/driften · <kbd>C</kbd> tauchen · <kbd>E</kbd> benutzen · <kbd>F</kbd> Fahrzeug · <kbd>V</kbd> Waffe · <kbd>B</kbd> bauen · <kbd>P</kbd> Handy · <kbd>M</kbd> Karte · <kbd>Enter</kbd> Chat · <kbd>T</kbd> bei Runde mitmachen · <kbd>K</kbd> Ort markieren · <kbd>7</kbd>–<kbd>0</kbd> Gesten</span><span class="mob">Handy: links laufen, rechts umsehen, Knöpfe antippen</span></p>
   </div></div>
   <noscript>NEON CITY braucht JavaScript.</noscript>
   <script type="module" src="/src/main.js"></script>

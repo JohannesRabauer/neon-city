@@ -2,8 +2,8 @@
 const CELL = 6;
 export class Colliders {
   constructor() { this.cells = new Map(); this.stamp = 0; this.base = () => 0; this.slope = false; }
-  // Schräge: Höhe steigt in Richtung dir (0:+z 1:+x 2:-z 3:-x) von 0 auf h.
-  static ramp(x, z, dir, w, l, h) { return { ...Colliders.box(x, 0, z, dir % 2 ? l : w, h, dir % 2 ? w : l), ramp: dir }; }
+  // Schräge: Höhe steigt in Richtung dir (0:+z 1:+x 2:-z 3:-x) von y0 auf y0 + h.
+  static ramp(x, z, dir, w, l, h, y0 = 0) { return { ...Colliders.box(x, y0, z, dir % 2 ? l : w, h, dir % 2 ? w : l), ramp: dir }; }
   static box(x, y, z, w, h, d) {
     return { x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2, s: 0 };
   }
@@ -39,7 +39,7 @@ export class Colliders {
     let g = this.base(x, z); this.slope = false;
     for (const c of this.query(x - r, z - r, x + r, z + r)) {
       let t = c.y1;
-      if (c.ramp !== undefined) { const f = c.ramp === 0 ? (z - c.z0) / (c.z1 - c.z0) : c.ramp === 2 ? (c.z1 - z) / (c.z1 - c.z0) : c.ramp === 1 ? (x - c.x0) / (c.x1 - c.x0) : (c.x1 - x) / (c.x1 - c.x0); if (f < 0 || f > 1) continue; t = c.y1 * f; }
+      if (c.ramp !== undefined) { const f = c.ramp === 0 ? (z - c.z0) / (c.z1 - c.z0) : c.ramp === 2 ? (c.z1 - z) / (c.z1 - c.z0) : c.ramp === 1 ? (x - c.x0) / (c.x1 - c.x0) : (c.x1 - x) / (c.x1 - c.x0); if (f < 0 || f > 1) continue; t = c.y0 + (c.y1 - c.y0) * f; }
       if (t <= maxY && t > g) { g = t; this.slope = c.ramp !== undefined; }
     }
     return g;

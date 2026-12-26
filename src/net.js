@@ -5,9 +5,9 @@ import { tr, incoming } from './i18n.js';
 import { cleanEvent, cleanWorld, cleanBroken, cleanName, cleanRound, cleanTeam, NONAME, MAX_PLAYERS } from './logic.js';
 import { encode, decode, newer } from './wire.js';
 
-const PREFIX = 'neoncity4000-v4-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', TICK = 66, LOST = 10000, GONE = 20000, FAR = 160;
+const PREFIX = 'neoncity4000-v5-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', TICK = 66, LOST = 10000, GONE = 20000, FAR = 160;
 const okId = v => typeof v === 'string' && /^[\w-]{1,24}$/.test(v), sleep = ms => new Promise(r => setTimeout(r, ms));
-const HOSTONLY = new Set(['party', 'pts', 'grab', 'hav']), DIRECT = new Set(['hit', 'give', 'free']);
+const HOSTONLY = new Set(['party', 'pts', 'grab', 'hav', 'work']), DIRECT = new Set(['hit', 'give', 'free']);
 export const cleanCode = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), n => ABC[n % ABC.length]).join('');
 
@@ -106,7 +106,7 @@ export class Net {
     const back = this.guest || this.role === 'moving'; this.hostConn = c; this.role = 'client'; this.code = code; this.seen = Date.now(); this.last = null; this.hostPid = okId(m.host) ? m.host : null;
     this.g.enterWorld(m.you, cleanWorld(m.world), Array.isArray(m.taken) ? m.taken.slice(0, 500) : [], cleanBroken(m.broken)); this.guest = true; this.clearPlayers(); this.slots.clear();
     for (const [pid, q] of Object.entries(m.players || {}).slice(0, 64)) if (okId(pid) && q && Number.isInteger(q.s)) { if (pid === m.you) { this.slot = q.s; this.slots.set(q.s, pid); } else this.add(pid, cleanName(q.n), q.s, true); }
-    this.g.party.set(cleanRound(m.r)); this.g.party.setTeam(cleanTeam(m.m), true); this.sync(m); this.beat(); for (const e of this.queue.splice(0)) this.event(e); if (back) this.g.ui.toast(tr('Wieder verbunden'), 'good');
+    this.g.party.set(cleanRound(m.r)); this.g.party.setTeam(cleanTeam(m.m), true); this.sync(m); this.beat(); for (const e of this.queue.splice(0)) this.event(e); if (back) this.g.ui.toast(tr('Wieder verbunden'), 'good'); else if (this.hostPid) this.g.call = { pid: this.hostPid, t: this.g.time + 60 };
   }
   fromHost(m) {
     this.seen = Date.now();

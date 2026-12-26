@@ -13,7 +13,7 @@ const GREY = [0xc9b8a8, 0x9a8f99, 0xe6dccf];
 
 export class Wreck {
   constructor(g, small) {
-    this.g = g; this.live = new Set(); this.flying = []; this.fallers = []; this.heat = 0; this.bill = 0; this.coll = 0; this.chain = { n: 0, sum: 0, t: 0 }; this.slow = 0; this.tick = 0; this.lost = []; g.world.wheelS.biz = 'wheel'; for (const S of g.world.things.values()) if (S.kind === 'synd') S.biz = 'tower'; this.biz = {}; for (const S of g.world.things.values()) if (S.biz) this.biz[S.biz] = S;
+    this.g = g; this.live = new Set(); this.flying = []; this.fallers = []; this.heat = 0; this.bill = 0; this.coll = 0; this.chain = { n: 0, sum: 0, t: 0 }; this.slow = 0; this.tick = 0; this.lost = []; this.fuel = []; g.world.wheelS.biz = 'wheel'; for (const S of g.world.things.values()) if (S.kind === 'synd') S.biz = 'tower'; this.biz = {}; for (const S of g.world.things.values()) if (S.biz) this.biz[S.biz] = S;
     this.N = small ? 520 : 1700; this.D = small ? 60 : 150; this.small = small; this.P = 60; this.o = new THREE.Object3D(); this.col = new THREE.Color();
     const inst = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; for (let i = 0; i < n; i++) { m.setMatrixAt(i, HIDE); m.setColorAt(i, this.col.set(0xffffff)); } g.scene.add(m); return m; };
     this.bits = Array.from({ length: this.N }, () => ({ t: 0 })); this.bm = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), this.N); this.bm.castShadow = !small; this.bi = 0;
@@ -54,7 +54,7 @@ export class Wreck {
   ragged(S, cells, k) { if (k <= 0) return cells; const out = new Set(cells); for (const c of cells) for (const n of near(S, c)) if (!out.has(n) && Math.random() < k * (n > c ? 1 : .6)) out.add(n); return [...out]; }
   // Kernfunktion. o: dx,dz,sp = Richtung und Wucht, mine = Spieler zahlt, remote = kam übers Netz
   smash(S, cells, o = {}) {
-    const g = this.g, col = g.world.col; if (S.razed || this.locked(S) && !o.remote) return 0; const before = S.lost, out = kill(S, cells, col); if (!out.length) return 0; S.t = g.time; this.live.add(S); if (o.remote) { S.mate = o.from; S.mateT = g.time; if (!(g.time - S.mineT < 25)) S.mine = false; } else { S.mine = !!o.mine; if (S.mine) S.mineT = g.time; } S.legal = this.legal(S); const sp = Math.min(30, o.sp || 9), near = dist(S.x, S.z, g.pl.x, g.pl.z) < 190;
+    const g = this.g, col = g.world.col; if (S.razed || this.locked(S) && !o.remote) return 0; const before = S.lost, out = kill(S, cells, col); if (!out.length) return 0; S.t = g.time; this.live.add(S); if (o.remote) { S.mate = o.from; S.mateT = g.time; if (!(g.time - S.mineT < 25)) S.mine = false; } else { S.mine = !!o.mine; if (S.mine) S.mineT = g.time; } S.legal = this.legal(S); if (S.k.boom) this.fuel.push({ x: S.x, z: S.z, t: rand(.12, .4), mine: !!o.mine }); const sp = Math.min(30, o.sp || 9), near = dist(S.x, S.z, g.pl.x, g.pl.z) < 190;
     if (near) {
       if (!S.grid) { const m = S.mesh ? S.mesh.clone() : copyParts(S, S.h / 2), l = Math.hypot(o.dx || 0, o.dz || 0) || 1, k = clamp(sp * .55, 3, 13); if (S.mesh) { const a = S.mesh.position; this.fly(m, a.x, a.y, a.z, (o.dx || rand(-3, 3)) / l * k, 4 + sp * .22, (o.dz || rand(-3, 3)) / l * k, .4); this.flying.at(-1).keep = true; } else this.fly(m, S.x, S.h / 2, S.z, (o.dx || rand(-3, 3)) / l * k, 3.5 + sp * .25, (o.dz || rand(-3, 3)) / l * k, S.h > 3 ? .7 : .4); if (S.kind !== 'wheel') this.flying.at(-1).frag = this.palette(S, 0); else this.rollWheel(o.dx); this.burst(S.x, Math.min(1.5, S.h / 2), S.z, 5, this.palette(S, 0), sp, o.dx, o.dz, .3); if (S.kind === 'lamp') g.fx.spark(S.x, 1.5, S.z, 26, 0x19f0ff, 9, .6); }
       else { const n = clamp(Math.round((this.small ? 40 : 130) / out.length), 1, this.small ? 4 : 7), cs = S.k.cs, k = Math.max(1, Math.floor(out.length / 90)); for (let i = 0; i < out.length; i += k) { const c = out[i], [x, y, z] = cellPos(S, c); this.burst(x, y, z, n, this.palette(S, c), sp, (o.dx || 0) * .55, (o.dz || 0) * .55, cs * (n > 3 ? .34 : .46)); if (i % 3 < k) this.puff(x, y, z, rand(1, 1.6 + cs)); } g.fx.spark((cellPos(S, out[0]))[0], 1.4, cellPos(S, out[0])[2], 14, 0xffe2a0, 8, .5); }
@@ -76,6 +76,8 @@ export class Wreck {
   cover(n) { const l = this.g.me.ins; return Math.round(n * (1 - (l ? INSURE[l - 1][1] / 100 : 0))); }
   // Rechnung bei Verhaftung: 30 % des Schadens, minus Versicherung, höchstens die Hälfte des Geldes
   settle() { const n = Math.min(Math.round(this.g.me.money * .5), this.cover(this.heat * .3)); this.heat = 0; return n; }
+  // Treibstofftanks fliegen kurz nach dem Treffer in die Luft und reißen Nachbarn mit
+  tanks(dt) { for (const q of [...this.fuel]) if ((q.t -= dt) <= 0) { this.fuel.splice(this.fuel.indexOf(q), 1); for (let i = 0; i < 5; i++) this.puff(q.x + rand(-2, 2), 2 + i, q.z + rand(-2, 2), 3.4, 0x4a4456); this.g.fight.explode(q.x, 1.6, q.z, 8, 70, q.mine); this.g.show.ring(q.x, 0, q.z, 0xff7a1f, 14, .8); } }
   // --- Einsturz ---
   part(S, cells) { // Teilnetz als fallendes Stück
     const inv = new Uint8Array(S.n).fill(1); for (const c of cells) inv[c] = 0; const o = new THREE.Group(), y0 = Math.min(...cells.map(c => cellPos(S, c)[1])) - 2; let cx = 0, cz = 0; for (const c of cells) { const p = cellPos(S, c); cx += p[0] / cells.length; cz += p[2] / cells.length; }
@@ -143,7 +145,7 @@ export class Wreck {
 
   // --- Bildschleife ---
   update(dt) {
-    const g = this.g, { pl, car } = g, C = this.chain; let work = 0;
+    const g = this.g, { pl, car } = g, C = this.chain; let work = 0; this.tanks(dt);
     for (const S of this.live) {
       if (S.chk > 0 && (S.chk -= dt) <= 0) { S.chk = 0; const r = support(S); if (r.crash) this.collapse(S, r.crash); else if (r.fall.length || S.lost > .88 && S.n > 40) { this.fall(S, S.lost > .88 ? rest(S) : r.fall); if (S.razed) { this.rubble(S); this.razed(S); } else S.chk = .3; } }
       if (S.dirty && !(S.rt > g.time) && work < 3) { work++; S.rt = g.time + (S.n > 300 ? .05 : 0); redraw(S); }

@@ -38,9 +38,9 @@ export const enemyScale = tier => ({ hp: 1 + (tier - 1) * .3, dmg: 1 + (tier - 1
 const N = (i, j) => [(i - 4.5) * 50, (j - 2.5) * 50]; // Kreuzung im Straßenraster
 export const PLACES = {
   start: [0, 136], beach: [30, 166], beachw: [-150, 165], beache: [170, 165], pier: [75, 252], pierin: [75, 200], bridge: [-25, 235], island: [-25, 300], court: [-25, 368], arena: [40, 340], stunt: [-88, 325], harbor: [-105, 392], light: [62, 404],
-  marina: [-109, 200], rostpark: [-150, -6], goldpark: [146, 6], rostn: [-199, -49], rosts: [-99, 101], north: [0, -138], west: [-238, 0], east: [238, 0], nw: [-238, -138], ne: [238, -138], isle1: [211, 301], isle2: [-279, 31], isle3: [-195, 340], isle4: [130, -187], plaza: [0, 15],
+  marina: [-109, 200], rostpark: [-150, -6], goldpark: [146, 6], lodge: [-100, -248], lake: [84, -266], peakin: [-25, -238], runway: [560, 40], hangar: [420, -122], gate: [410, 62], templein: [-470, 44], village: [-420, 118], junglein: [-352, -25], lagoon: [-474, 90], ignis: [270, 392], ignislab: [312, 500], lavalake: [494, 600], rostn: [-199, -49], rosts: [-99, 101], north: [0, -138], west: [-238, 0], east: [238, 0], nw: [-238, -138], ne: [238, -138], isle1: [211, 301], isle2: [-279, 31], isle3: [-195, 340], isle4: [130, -187], plaza: [0, 15],
 };
-export const STATIONS = [[tr('Stadtmitte'), 0, 15], ['Ocean Drive', 0, 136], [tr('Rostviertel'), -150, -32.4], [tr('Goldhügel'), 150, -32.4], [tr('Neon-Pier'), 75, 192], ['Volt Island', -25, 296]];
+export const STATIONS = [[tr('Stadtmitte'), 0, 15], ['Ocean Drive', 0, 136], [tr('Rostviertel'), -150, -32.4], [tr('Goldhügel'), 150, -32.4], [tr('Neon-Pier'), 75, 192], ['Volt Island', -25, 296], [tr('Kristallberge'), -10, -242], ['Nova Airport', 346, 10], [tr('Smaragddschungel'), -352, -14], [tr('Vulkaninsel Ignis'), 270, 402]];
 
 export const CONTACTS = {
   mira:  { name: 'Mira', icon: '📦', at: [8, 3], shirt: 0xffc400, lvl: 1, about: tr('Kurierin mit großen Plänen') },
@@ -111,10 +111,16 @@ export const RACES = {
   volt:   { name: tr('Volt-Island-Rallye'), kind: 'car', lvl: 9, laps: 1, k: .8, pts: [N(2, 5), N(4, 5), [-25, 200], [-25, 300], [-95, 305], [-95, 365], [-25, 372], [-25, 290], [-25, 140], N(4, 5), N(7, 5), N(7, 3), N(2, 3), N(2, 5)] },
   tour:   { name: 'Grand Tour', kind: 'car', lvl: 13, laps: 2, pts: [N(0, 0), N(9, 0), N(9, 5), N(0, 5), N(0, 0)] },
   gp:     { name: tr('Neon-Nacht-GP'), kind: 'car', lvl: 18, laps: 3, pts: [N(2, 0), N(5, 0), N(5, 2), N(8, 2), N(8, 5), N(4, 5), N(4, 3), N(1, 3), N(1, 1), N(2, 1), N(2, 0)] },
-  coast:  { name: tr('Küstenlauf'), kind: 'boat', lvl: 6, laps: 1, pts: [[-60, 215], [-180, 235], [-165, 300], [-155, 445], [-20, 450], [110, 440], [120, 330], [128, 262], [102, 279], [48, 279], [20, 225]] },
+  coast:  { name: tr('Küstenlauf'), kind: 'boat', lvl: 6, laps: 1, pts: [[-60, 215], [-180, 235], [-165, 300], [-155, 445], [-20, 450], [110, 446], [140, 420], [140, 330], [128, 262], [102, 279], [34, 279], [20, 225]] },
   wave:   { name: tr('Wellenreiter'), kind: 'boat', lvl: 14, laps: 2, pts: [[150, 220], [270, 220], [275, 330], [180, 340], [150, 270], [150, 220]] },
   rings:  { name: tr('Himmelsringe'), kind: 'fly', lvl: 8, laps: 1, pts: [[-25, 300, 12], [-25, 200, 30], [0, 100, 56], [75, 0, 62], [150, -90, 40], [0, -140, 30], [-90, -142, 34], [-160, -60, 45], [-150, 80, 30], [-60, 180, 15]] },
   tower:  { name: tr('Turmslalom'), kind: 'fly', lvl: 16, laps: 2, k: .82, pts: [[-75, -75, 16], [-25, -75, 20], [-25, -25, 26], [25, -25, 32], [25, -75, 26], [75, -75, 20], [75, 25, 34], [25, 25, 40], [25, 75, 30], [-25, 75, 22], [-25, 25, 28], [-75, 25, 20], [-75, -75, 16]] },
+  loop:   { name: tr('Große Runde'), kind: 'car', lvl: 7, laps: 1, pts: [N(4, 5), N(9, 5), N(9, 3), [340, 25], [430, 25], [430, 160], [430, 392], [250, 392], [85, 392], [40, 376], [-25, 372], [-25, 290], [-25, 140], N(4, 5)] },
+  peak:   { name: tr('Gipfelsturm'), kind: 'car', lvl: 10, laps: 1, k: .74, pts: [N(4, 1), N(4, 0), [-25, -240], [-60, -250], [-60, -300], [60, -296], [90, -288], [90, -332], [40, -338], [-5, -322], [-20, -319], [-20, -368], [10, -362], [30, -354], [30, -402], [0, -425]] },
+  drag:   { name: tr('Startbahn-Sprint'), kind: 'car', lvl: 4, laps: 2, pts: [[546, 150], [546, -150], [574, -150], [574, 150], [546, 150]] },
+  safari: { name: tr('Dschungel-Safari'), kind: 'car', lvl: 6, laps: 1, k: .8, pts: [N(1, 2), N(0, 2), [-340, -25], [-420, -25], [-420, 44], [-490, 44], [-420, 44], [-420, 124], [-420, -25], [-340, -25], N(0, 2)] },
+  ocean7: { name: tr('Weltumrundung'), kind: 'boat', lvl: 10, laps: 1, pts: [[-90, 230], [-280, 230], [-300, 80], [-290, -25], [-280, -190], [-25, -187], [85, -188], [130, -211], [175, -188], [230, -190], [268, -160], [290, 25], [290, 240], [165, 392], [165, 470], [-60, 470], [-170, 420], [-160, 260], [-90, 230]] },
+  sky:    { name: tr('Himmelsreise'), kind: 'fly', lvl: 12, laps: 1, pts: [[0, 165, 14], [-25, 140, 60], [-25, -60, 60], [30, -300, 40], [24, -470, 58], [200, -300, 50], [440, -110, 30], [560, 60, 26], [430, 280, 30], [405, 460, 46], [250, 392, 26], [60, 350, 22], [0, 165, 14]] },
   run:    { name: tr('Strandlauf'), kind: 'foot', lvl: 1, laps: 1, pts: [[-10, 137], [-60, 165], [-10, 180], [30, 160], [60, 178], [75, 181], [75, 200], [75, 235]] },
 };
 export const LEAGUE = ['', 'Bronze', tr('Silber'), 'Gold'];
@@ -124,6 +130,7 @@ export const TURFS = {
   rostn:    { name: tr('Rost-Nord'), tier: 1, at: 'rostn' }, rostpark: { name: tr('Schrottpark'), tier: 3, at: 'rostpark' }, rosts: { name: tr('Rost-Süd'), tier: 4, at: 'rosts' },
   beachw:   { name: tr('Weststrand'), tier: 6, at: 'beachw' }, beache: { name: tr('Oststrand'), tier: 8, at: 'beache' }, pier: { name: tr('Neon-Pier'), tier: 10, at: 'pier' },
   goldpark: { name: tr('Goldpark'), tier: 13, at: 'goldpark' }, harbor: { name: tr('Hafen'), tier: 16, at: 'harbor' }, court: { name: tr('Syndikat-Vorhof'), tier: 20, at: 'court' },
+  lodge:    { name: tr('Skidorf'), tier: 5, at: 'lodge' }, junglein: { name: tr('Dschungeltor'), tier: 9, at: 'junglein' }, hangar: { name: tr('Hangar-Vorfeld'), tier: 14, at: 'hangar' }, ignislab: { name: tr('Lavafeld'), tier: 18, at: 'ignislab' },
 };
 export function turfWaves(t) {
   const w = [['grunt', 2 + Math.min(4, t >> 2)], ['grunt', 2, 'gunner', 1 + Math.min(3, t >> 2)]];
@@ -142,6 +149,7 @@ export const MATTER = {
   hedge: { name: tr('Hecke'), v: 200, str: 3, cs: 1.2, fh: 9 }, rail: { name: tr('Geländer'), v: 900, str: 5, cs: 2, fh: 9 }, fountain: { name: tr('Brunnen'), v: 3000, str: 12, cs: 1.15, fh: 9 },
   house: { name: tr('Haus'), v: 900, str: 9, cs: 1.1, fh: 3.4 }, villa: { name: 'Villa', v: 12000, str: 12, cs: 1.3, fh: 4.6 }, shop: { name: tr('Geschäft'), v: 8000, str: 12, cs: 1.3, fh: 4.4 }, tower: { name: tr('Hochhaus'), v: 12000, str: 15, cs: 1.45, fh: 4 }, deco: { name: tr('Strandhaus'), v: 10000, str: 13, cs: 1.45, fh: 3 },
   kiosk: { name: tr('Spielbude'), v: 1800, str: 8, cs: 1, fh: 4 }, lab: { name: tr('Labor'), v: 9000, str: 13, cs: 1.3, fh: 4 }, light: { name: tr('Leuchtturm'), v: 9000, str: 15, cs: 1, fh: 4 }, guard: { name: tr('Rettungsturm'), v: 600, str: 5, cs: 1, fh: 2 }, crate: { name: 'Container', v: 500, str: 8, cs: 0.9, fh: 3 },
+  lodge: { name: tr('Hütte'), v: 1600, str: 8, cs: 1.1, fh: 4 }, terminal: { name: 'Terminal', v: 60000, str: 13, cs: 2, fh: 5.5 }, ctower: { name: 'Tower', v: 24000, str: 14, cs: 1.4, fh: 4 }, hangar: { name: 'Hangar', v: 14000, str: 10, cs: 1.7, fh: 5, span: 14 }, plane: { name: tr('Flugzeug'), v: 45000, str: 9, cs: 1.5, fh: 20, span: 12 }, tank: { name: tr('Treibstofftank'), v: 4000, str: 7, boom: true },
   synd: { name: tr('Syndikat-Turm'), v: 300000, str: 18, cs: 2.2, fh: 5, evil: true, lock: 'nova' },
 };
 export const RAM_COST = [900, 3500, 12000]; // Rammbock-Stufen
@@ -186,6 +194,7 @@ export const ACH = {
   build: [tr('Architekt'), '🏗️', [5, 80, 300], tr('Bauteile gesetzt')], fish: [tr('Anglerglück'), '🎣', [3, 40, 200], tr('Fische gefangen')], drift: [tr('Querfahrer'), '💨', [500, 10000, 60000], tr('Driftpunkte')],
   air: [tr('Überflieger'), '🪂', [5, 60, 300], tr('s Flugzeit bei Sprüngen')], near: [tr('Haarscharf'), '😱', [10, 150, 800], tr('knappe Überholmanöver')], dance: [tr('Tanzkönig'), '🕺', [1, 10, 40], tr('Tänze geschafft')],
   arcade: ['Highscore', '🕹️', [3, 25, 100], tr('Runden am Automaten')], pets: [tr('Tierfreund'), '🐾', [3, 40, 200], tr('Tiere gestreichelt')], cells: [tr('Sammler'), '🔋', [10, 200, 1000], tr('Energiezellen')],
+  swim: [tr('Wasserratte'), '🏊', [.3, 3, 15], tr('km geschwommen')], dive: [tr('Schatztaucher'), '🤿', [2, 15, 80], tr('Truhen geborgen')], seen: [tr('Entdecker'), '🧭', [2, 4, 6], tr('Gebiete entdeckt')], team: [tr('Dreamteam'), '🫂', [2, 15, 60], tr('gemeinsame Runden geschafft')],
   event: [tr('Zur rechten Zeit'), '⚡', [2, 20, 80], tr('Stadtereignisse gemeistert')], earned: ['Tycoon', '💰', [5000, 200000, 3000000], tr('$ verdient')], heist: [tr('Meistercoup'), '🏦', [1, 5, 20], tr('Bankcoups')],
   smash: [tr('Abrissbirne'), '🧨', [25, 400, 3000], tr('Mal etwas zerlegt')], razed: [tr('Dem Erdboden gleich'), '🏚️', [1, 20, 120], tr('Gebäude eingerissen')], dmg: [tr('Millionenschaden'), '💸', [20000, 400000, 5000000], tr('$ Schaden')],
 };
@@ -211,5 +220,7 @@ export const TUTORIAL = [
 export const HATS = { none: [tr('Kein Hut'), 0], cap: [tr('Kappe'), 150], shades: [tr('Neonbrille'), 300], mohawk: [tr('Irokese'), 600], helmet: [tr('Astrohelm'), 2500], horns: [tr('Hörner'), 4000], halo: [tr('Heiligenschein'), -1], crown: [tr('Krone von NEON CITY'), -1] };
 export const SHOPS_BUFF = [['Hyperburger', tr('Volles Leben'), 30, 'hp'], [tr('Plasma-Shake'), tr('60 s lang doppeltes Nitro'), 80, 'nitro'], [tr('Power-Bowl'), tr('90 s lang +50 % Schaden'), 160, 'power'], [tr('Glückskeks'), tr('3 min lang +50 % XP'), 300, 'xp']];
 
+// Schanzen in den neuen Gebieten: x, z, Richtung, Breite, Länge, Höhe, Fußhöhe
+export const JUMPS = [[4, -401, 0, 8, 10, 3.4, 32], [-70, -298, 0, 8, 10, 3, 8], [560, -40, 0, 12, 14, 4.6, 0], [560, -100, 2, 12, 14, 4.6, 0], [-600, 20, 0, 8, 12, 4, 0], [-600, -80, 2, 8, 12, 4, 0], [-350, 90, 0, 8, 11, 3.6, 0], [300, 560, 0, 8, 12, 4, 0], [300, 590, 2, 8, 12, 4, 0], [470, 640, 1, 8, 12, 4.4, 0]];
 // Rampen: x, z, Richtung (0:+z 1:+x 2:-z 3:-x), Breite, Länge, Höhe
 export const RAMPS = [[-190, 172, 1, 6, 10, 3], [-75, 172, 1, 6, 10, 3], [115, 172, 1, 6, 10, 3.4], [215, 172, 3, 6, 10, 3], [239.5, 60, 2, 6, 11, 3.6], [239.5, -60, 0, 6, 11, 3.6], [-239.5, 60, 2, 6, 11, 3.6], [-239.5, -60, 0, 6, 11, 3.6], [-100, -139.5, 1, 6, 11, 3.6], [100, -139.5, 3, 6, 11, 3.6], [-88, 310, 0, 8, 12, 4.4], [-70, 345, 3, 8, 12, 4], [-110, 345, 2, 8, 12, 5]];

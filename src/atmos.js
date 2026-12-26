@@ -1,4 +1,5 @@
 // Himmel, Tageszeit, Meer, Regen, Funken, Luftverkehr und Leuchteffekte.
+import { SEA, isLand } from './logic.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -38,8 +39,8 @@ export class Atmos {
           #include <colorspace_fragment>
         }` }));
     this.sky.frustumCulled = false; this.sky.renderOrder = -10; s.add(this.sky);
-    const w = new THREE.PlaneGeometry(1700, 1700, 1, 1); w.rotateX(-Math.PI / 2);
-    this.sea = new THREE.Mesh(w, new THREE.ShaderMaterial({ uniforms: { deep: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, sun: { value: new THREE.Vector3() }, t: { value: 0 }, disc: { value: 0 }, night: { value: 0 } },
+    const w = new THREE.PlaneGeometry(2600, 2600, 1, 1); w.rotateX(-Math.PI / 2);
+    this.sea = new THREE.Mesh(w, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { deep: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, sun: { value: new THREE.Vector3() }, t: { value: 0 }, disc: { value: 0 }, night: { value: 0 } },
       vertexShader: 'varying vec3 w; void main(){ vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
       fragmentShader: `varying vec3 w; uniform vec3 deep,hor,mid,sun; uniform float t,disc,night;
         float wave(vec2 p){ return sin(p.x*.32+t*.9+sin(p.y*.21))*.5+sin(p.y*.55-t*1.1+sin(p.x*.17)*2.)*.5; }
@@ -70,7 +71,7 @@ export class Atmos {
   resize() { if (!this.composer) return; const r = this.g.renderer; this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); }
   render() { if (this.composer) this.composer.render(); else this.g.renderer.render(this.g.scene, this.g.camera); }
   spark(x, y, z, n, color, sp = 6, life = .7, grav = 9) {
-    A.set(color); for (let i = 0; i < n; i++) { const k = this.pi = (this.pi + 1) % N_PART, v = this.pv[k], a = Math.random() * 6.28, e = Math.random() * 2 - .7, q = sp * (.35 + Math.random() * .65), c = Math.sqrt(Math.max(0, 1 - e * e * .5)); v.x = Math.cos(a) * c * q; v.y = e * q; v.z = Math.sin(a) * c * q; v.m = v.l = life * (.5 + Math.random() * .6); v.g = grav; v.c[0] = A.r * 2; v.c[1] = A.g * 2; v.c[2] = A.b * 2; this.pp[k * 3] = x; this.pp[k * 3 + 1] = y; this.pp[k * 3 + 2] = z; }
+    A.set(color); for (let i = 0; i < n; i++) { const k = this.pi = (this.pi + 1) % N_PART, v = this.pv[k], a = Math.random() * 6.28, e = Math.random() * 2 - .7, q = sp * (.35 + Math.random() * .65), c = Math.sqrt(Math.max(0, 1 - e * e * .5)); v.x = Math.cos(a) * c * q; v.y = e * q; v.z = Math.sin(a) * c * q; v.m = v.l = life * (.5 + Math.random() * .6); v.g = grav; v.f = y >= -.2 ? .06 : y > -1.3 ? -.86 : -6.9; v.c[0] = A.r * 2; v.c[1] = A.g * 2; v.c[2] = A.b * 2; this.pp[k * 3] = x; this.pp[k * 3 + 1] = y; this.pp[k * 3 + 2] = z; }
   }
   firework(x, z, y = 45) { const c = [0xff3df2, 0x19f0ff, 0xffd84d, 0x37ff9f, 0xff5c3a]; this.spark(x, y + Math.random() * 14, z, 90, c[Math.floor(Math.random() * 5)], 17, 1.7, 7); }
   update(dt) {
@@ -78,11 +79,13 @@ export class Atmos {
     if ((this.rainT -= dt) < 0) { this.rainOn = !this.rainOn; this.rainT = this.rainOn ? 50 + Math.random() * 40 : 260 + Math.random() * 240; } this.rain += ((this.rainOn ? 1 : 0) - this.rain) * Math.min(1, dt * .4);
     mix(1, U.top.value); mix(2, U.mid.value); mix(3, U.hor.value); g.scene.fog.color.copy(U.hor.value).lerp(U.mid.value, .35); W.hor.value.copy(U.hor.value); W.mid.value.copy(U.mid.value); mix(10, W.deep.value); mix(4, this.hemi.color); mix(5, this.hemi.groundColor); this.hemi.intensity = num(6); mix(7, g.sun.color); g.sun.intensity = num(8) * (1 - this.rain * .35);
     const n = this.night = num(9), disc = h > 15.6 && h < 20.6 ? Math.min(1, (h - 15.6) / 1.2, (20.6 - h) / .7) : h > 5 && h < 8 ? 0 : 0, sy = .42 - (h - 15.6) * .098; U.sun.value.set(-.22, sy, 1); W.sun.value.set(-.22, 0, 1); U.disc.value = W.disc.value = disc; U.t.value = W.t.value = this.t; U.night.value = W.night.value = n;
-    this.sky.position.copy(cam); g.scene.fog.near = 90 - this.rain * 50; g.scene.fog.far = 720 - this.rain * 330;
+    this.sky.position.copy(cam); this.sea.position.x = cam.x; this.sea.position.z = cam.z; g.scene.fog.near = 90 - this.rain * 50; g.scene.fog.far = 720 - this.rain * 330;
+    // Unter Wasser: blaugrüner Nebel, kein Himmel, dafür der Meeresgrund
+    const under = this.under = g.playing && cam.y < SEA && !isLand(cam.x, cam.z), w = g.world; this.sky.visible = !under; if (under) { g.scene.fog.near = 3; g.scene.fog.far = 46; g.scene.fog.color.setRGB(.03, .34 - this.night * .2, .44 - this.night * .2); g.scene.background = g.scene.fog.color; } else g.scene.background = null; w.reef.visible = under || !!g.swim; w.bed.position.x = cam.x; w.bed.position.z = cam.z; document.body.classList.toggle('under', under);
     this.sunOff = h > 15.5 && h < 20.5 ? [-22, 58, 72] : [45, 85, 40];
     const hot = this.composer ? 1 + n * 1.15 : 1; GLOW.color.setScalar(hot); this.flyL.material.color.setScalar(hot); NIGHT.opacity = Math.min(1, n * (.85 + this.rain * .25)); NIGHT.visible = n > .02; const fl = Math.sin(this.t * 23) * Math.sin(this.t * 3.1) > .93 ? .55 : 1; SIGNS.forEach((m, k) => m.color.setScalar((this.composer ? .95 + n * .2 : 1) * (k % 5 === 2 ? fl : 1))); if (this.bloom) this.bloom.strength = .1 + n * .5;
     // Partikel
-    for (let k = 0; k < N_PART; k++) { const v = this.pv[k]; if (v.l <= 0) continue; v.l -= dt; const q = k * 3; if (v.l <= 0) { this.pp[q + 1] = -999; continue; } v.y -= v.g * dt; this.pp[q] += v.x * dt; this.pp[q + 1] = Math.max(.06, this.pp[q + 1] + v.y * dt); this.pp[q + 2] += v.z * dt; const z = v.l / v.m; this.pc[q] = v.c[0] * z; this.pc[q + 1] = v.c[1] * z; this.pc[q + 2] = v.c[2] * z; }
+    for (let k = 0; k < N_PART; k++) { const v = this.pv[k]; if (v.l <= 0) continue; v.l -= dt; const q = k * 3; if (v.l <= 0) { this.pp[q + 1] = -999; continue; } v.y -= v.g * dt; this.pp[q] += v.x * dt; this.pp[q + 1] = Math.max(v.f, this.pp[q + 1] + v.y * dt); this.pp[q + 2] += v.z * dt; const z = v.l / v.m; this.pc[q] = v.c[0] * z; this.pc[q + 1] = v.c[1] * z; this.pc[q + 2] = v.c[2] * z; }
     this.pg.attributes.position.needsUpdate = this.pg.attributes.color.needsUpdate = true;
     this.rainMesh.visible = this.rain > .05 && !g.inside; if (this.rainMesh.visible) { this.rainMesh.material.opacity = .42 * this.rain; this.rs.forEach((r, k) => { r[1] -= 34 * dt; if (r[1] < -2) r[1] += 24; const q = k * 6, x = cam.x + r[0], y = cam.y - 9 + r[1], z = cam.z + r[2]; this.rp[q] = x; this.rp[q + 1] = y; this.rp[q + 2] = z; this.rp[q + 3] = x + .06; this.rp[q + 4] = y + .9; this.rp[q + 5] = z; }); this.rg.attributes.position.needsUpdate = true; }
     const m = this.m4 ??= new THREE.Matrix4(); this.lanes.forEach((l, k) => { l.p += l.dir * l.s * dt; if (Math.abs(l.p) > 360) l.p = -360 * l.dir; m.makeRotationY(l.ax ? (l.dir > 0 ? 0 : Math.PI) : l.dir * Math.PI / 2); m.setPosition(l.ax ? l.c : l.p, l.y, l.ax ? l.p : l.c); this.fly.setMatrixAt(k, m); this.flyL.setMatrixAt(k, m); }); this.fly.instanceMatrix.needsUpdate = this.flyL.instanceMatrix.needsUpdate = true;

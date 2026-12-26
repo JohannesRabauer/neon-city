@@ -6,9 +6,10 @@ import { Colliders } from '../src/physics.js';
 import { World, canBuildAt } from '../src/world.js';
 import * as D from '../src/data.js';
 import { encode, decode, newer } from '../src/wire.js';
+import { CHESTS } from '../src/regions.js';
 
 const world = new World(new THREE.Scene());
-const free = (p, r = .4) => { const q = { x: p.x, z: p.z }; return !world.col.push(q, r, .5, 1.8); };
+const free = (p, r = .4, y = 0) => { const q = { x: p.x, z: p.z }; return !world.col.push(q, r, y + .5, y + 1.8); };
 
 test('Stadt enthält alle Viertel und Geschäfte', () => {
   const n = k => world.buildings.filter(b => b.kind === k).length;
@@ -26,7 +27,7 @@ test('Interaktionspunkte sind frei und erreichbar', () => {
 });
 test('Startpunkt, Polizeiausgang, Gehwege und Parkplätze sind frei', () => {
   assert.ok(free(L.START)); assert.ok(L.isLand(L.START.x, L.START.z)); assert.ok(free(world.shops.police.door));
-  for (const v of world.parked) assert.ok(free(v, L.VEHICLES[v.type].r), `${v.type} ${v.x},${v.z}`);
+  for (const v of world.parked) assert.ok(free(v, L.VEHICLES[v.type].r, v.y || 0), `${v.type} ${v.x},${v.z}`);
   for (let c = 0; c < L.COLS; c++) for (let r = 0; r < L.ROWS; r++) for (let k = -17; k <= 17; k++) for (const s of [-17.6, 17.6]) {
     assert.ok(free({ x: L.blockX(c) + k, z: L.blockZ(r) + s }, .3)); assert.ok(free({ x: L.blockX(c) + s, z: L.blockZ(r) + k }, .3));
   }
@@ -79,7 +80,7 @@ test('Orte, Kontakte und Firmen sind frei und nicht auf der Straße', () => {
 test('Rennstrecken führen nicht durch Gebäude oder über Land', () => {
   for (const [k, r] of Object.entries(D.RACES)) for (let i = 1; i < r.pts.length; i++) {
     const [a, b] = [r.pts[i - 1], r.pts[i]], n = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 3); let bad = 0;
-    for (let j = 0; j <= n; j++) { const t = j / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; if (r.kind === 'fly' ? world.col.ground(x, z, 1.5, 300) > a[2] + (b[2] - a[2]) * t : r.kind === 'boat' ? L.isLand(x, z) : !L.isLand(x, z) || !free({ x, z }, 1)) bad++; } assert.ok(bad < 2, `${k} Abschnitt ${i}: ${bad}`);
+    for (let j = 0; j <= n; j++) { const t = j / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; if (r.kind === 'fly' ? world.col.ground(x, z, 1.5, 300) > a[2] + (b[2] - a[2]) * t : r.kind === 'boat' ? L.isLand(x, z) : !L.dry(x, z) || !free({ x, z }, 1, L.terrain(x, z) + .2)) bad++; } assert.ok(bad < 2, `${k} Abschnitt ${i}: ${bad}`);
   }
 });
 test('Stufen, Gegner und Kosten steigen', () => {
@@ -92,7 +93,7 @@ test('alte und beschädigte Spielstände werden übernommen', () => {
 });
 
 test('Spielerzustände überstehen den Weg durchs Netz', () => {
-  const s = { x: -329.5, y: 12.25, z: 469.9, h: -1, v: 'police', vc: 0xff3da5, c: 0x19c8ff, k: 'crown', g: 'boom', w: 5, e: 4, f: 5, hp: 63, r: 20 }, q = decode(encode(70000, [[3, s], [19, { ...s, v: null }]]));
+  const s = { x: -655.5, y: 12.25, z: 689.9, h: -1, v: 'police', vc: 0xff3da5, c: 0x19c8ff, k: 'crown', g: 'boom', w: 5, e: 4, f: 5, hp: 63, r: 20 }, q = decode(encode(70000, [[3, s], [19, { ...s, v: null }]]));
   assert.equal(q.seq, 70000 & 0xffff); assert.equal(q.list.length, 2); const [slot, d] = q.list[0]; assert.equal(slot, 3); for (const k of ['v', 'vc', 'c', 'k', 'g', 'w', 'e', 'f', 'hp', 'r']) assert.equal(d[k], s[k], k);
   for (const k of ['x', 'y', 'z']) assert.ok(Math.abs(d[k] - s[k]) < .02); assert.ok(Math.abs(Math.sin(d.h) - Math.sin(s.h)) < .03); assert.equal(q.list[1][1].v, null);
   assert.equal(encode(1, [[0, s]]).byteLength, 22); assert.equal(decode(new Uint8Array(7)), null); assert.equal(decode('x'), null); const junk = decode(new Uint8Array(22).fill(255)).list[0][1]; assert.equal(junk.v, null); assert.equal(junk.k, 'none'); assert.equal(junk.g, 'bat'); assert.equal(junk.hp, 100);
@@ -101,4 +102,19 @@ test('Spielerzustände überstehen den Weg durchs Netz', () => {
 test('Runden und Kämpfe aus dem Netz werden geprüft', () => {
   assert.equal(L.cleanEvent({ k: 'hit', to: 'a', dmg: 9999 }), null); assert.equal(L.cleanEvent({ k: 'party', a: 'start', m: '__proto__' }), null); assert.equal(L.cleanEvent({ k: 'party', a: 'start', m: 'race', o: 'coast' }).o, null); assert.equal(L.cleanEvent({ k: 'pts', n: -1 }), null);
   assert.equal(L.cleanRound({ m: 'crown', ph: 'x' }), null); const r = L.cleanRound({ m: 'crown', ph: 'run', left: 9, js: ['a', '<b>'], sc: { a: 3, b: 'x' }, hold: 'a', at: [0, 15] }); assert.deepEqual(r.js, ['a']); assert.deepEqual(r.sc, { a: 3 }); assert.equal(r.hold, 'a');
+});
+test('kein Fahrzeug fährt schneller als erlaubt', async () => {
+  const { Vehicle } = await import('../src/actors.js'), g = { scene: new THREE.Scene(), wreck: { ram: v => v.v } }, open = new Colliders();
+  for (const [k, s] of Object.entries(L.VEHICLES)) { const v = new Vehicle(g, k, 0xffffff, s.boat ? -300 : 0, s.boat ? 230 : 0, 0); let top = 0; for (let i = 0; i < 1800; i++) { v.x = s.boat ? -300 : 0; v.z = s.boat ? 230 : 0; v.drive(open, 1, 0, 1 / 60); top = Math.max(top, v.v); } assert.ok(top > s.max * .9 && top <= s.max + .01, `${k}: ${top}`); }
+  assert.ok(L.VEHICLES.jet.max * 4.5 < 100);
+});
+test('Wasser ist tief, Brücken und Rampen sind durchgehend befahrbar', () => {
+  for (const c of CHESTS) { assert.ok(!L.isLand(c[0], c[1]), String(c)); assert.equal(L.terrain(c[0], c[1]), L.FLOOR); } assert.ok(L.FLOOR < L.SEA - 4);
+  for (const b of L.BRIDGES) { let y = 0; for (let u = b.a; u <= b.b; u++) { const h = L.terrain(...(b.ax === 'x' ? [u, b.c] : [b.c, u])); assert.ok(Math.abs(h - y) < .6, `${b.c} ${u}: ${y} ${h}`); y = h; } }
+  for (const [x, z, d, , l, y0, h] of L.SLOPES) for (const [t, y] of [[-1, y0], [1, y0 + h]]) { const s = (l / 2 + 1) * t * (d < 2 ? 1 : -1); assert.ok(Math.abs(L.terrain(x + (d % 2 ? s : 0), z + (d % 2 ? 0 : s)) - y) < .5, `Rampe ${x},${z}: ${y}`); }
+});
+test('Teamrunden und Markierungen aus dem Netz werden geprüft', () => {
+  const r = L.cleanRound({ m: 'boss', ph: 'run', left: 9, js: ['a'], sc: {}, at: [0, 15], st: 2, ob: [[5, 1, 0, 2, 40, 50, 0], ['x'], [99, 0, 0, 0, 1, 1]], v: [1, 'x', 2] }); assert.ok(r === null || r.ob.every(o => o.every(Number.isFinite) && o[0] <= 11) && r.v.every(Number.isFinite));
+  assert.ok(L.cleanRound({ m: 'boss', ph: 'run', left: 9, js: ['a'], sc: {}, at: [0, 15], st: 2, ob: [[5, 1, 0, 2, 40, 50, 0]], v: [1, 2, 0] }).ob.length === 1);
+  assert.equal(L.cleanEvent({ k: 'work', i: 99, n: 5 }), null); assert.equal(L.cleanEvent({ k: 'work', i: 0, n: 1e9 }), null); assert.ok(L.cleanEvent({ k: 'work', i: 0, n: 50 })); assert.equal(L.cleanEvent({ k: 'ping', x: 'a', y: 0, z: 0 }), null);
 });
