@@ -15,37 +15,41 @@ export const NIGHT = new THREE.MeshBasicMaterial({ vertexColors: true, transpare
 
 // Sammelt viele Quader in einer einzigen Geometrie (= ein Zeichenaufruf).
 export class Geo {
-  constructor() { this.p = []; this.n = []; this.c = []; this.i = []; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.ref = { mesh: null }; }
+  // Merkt sich, welche Ecken zu welchem zerstörbaren Ding gehören.
+  note(type, b, s, i, mid) { const t = Geo.tag; if (t) t.parts.push({ type, b, s, n: this.p.length / 3 - s, i, m: this.i.length - i, ref: this.ref, mid, skin: Geo.skin }); }
   quad(pts, n, color) {
     const s = this.p.length / 3; col.set(color);
     for (const q of pts) { this.p.push(...q); this.n.push(...n); this.c.push(col.r, col.g, col.b); }
     this.i.push(s, s + 1, s + 2); if (pts.length > 3) this.i.push(s, s + 2, s + 3);
   }
   box(x, y, z, w, h, d, color, mask = 63) {
+    const S = this.p.length / 3, I = this.i.length;
     FACES.forEach(([nx, ny, nz, v], k) => {
       if (mask & (1 << k)) this.quad(v.map(q => [x + q[0] * w / 2, y + q[1] * h, z + q[2] * d / 2]), [nx, ny, nz], color);
     });
-    return this;
+    this.note('box', [x, y, z, w, h, d, color, mask], S, I); return this;
   }
   gable(x, y, z, w, h, d, color) {
+    const S = this.p.length / 3, I = this.i.length;
     const a = w / 2, b = d / 2, l = Math.hypot(h, b);
     this.quad([[x - a, y, z + b], [x + a, y, z + b], [x + a, y + h, z], [x - a, y + h, z]], [0, b / l, h / l], color);
     this.quad([[x + a, y, z - b], [x - a, y, z - b], [x - a, y + h, z], [x + a, y + h, z]], [0, b / l, -h / l], color);
     this.quad([[x + a, y, z + b], [x + a, y, z - b], [x + a, y + h, z]], [1, 0, 0], color);
     this.quad([[x - a, y, z - b], [x - a, y, z + b], [x - a, y + h, z]], [-1, 0, 0], color);
-    this.quad([[x - a, y, z - b], [x + a, y, z - b], [x + a, y, z + b], [x - a, y, z + b]], [0, -1, 0], color);
+    this.quad([[x - a, y, z - b], [x + a, y, z - b], [x + a, y, z + b], [x - a, y, z + b]], [0, -1, 0], color); this.note('gable', [x, y, z, w, h, d, color], S, I);
   }
   // Gedrehter Quader: yaw um y, dann Neigung um die eigene x-Achse.
   tilt(x, y, z, w, h, d, color, yaw, pitch = 0, roll = 0) {
-    const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), v = new THREE.Vector3();
+    const S = this.p.length / 3, I = this.i.length, m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), v = new THREE.Vector3();
     for (const [nx, ny, nz, f] of FACES) { v.set(nx, ny, nz).applyMatrix4(m); const n = v.toArray(); this.quad(f.map(q => { v.set(q[0] * w / 2, (q[1] - .5) * h, q[2] * d / 2).applyMatrix4(m); return [v.x + x, v.y + y, v.z + z]; }), n, color); }
-    return this;
+    this.note('raw', null, S, I, [x, y, z]); return this;
   }
   // Lichtfleck am Boden: innen farbig, außen schwarz (additiv = weicher Schein).
   pool(x, y, z, rx, rz, color, k = 1) {
-    const s = this.p.length / 3; col.set(color); this.p.push(x, y, z); this.n.push(0, 1, 0); this.c.push(col.r * k, col.g * k, col.b * k);
+    const s = this.p.length / 3, I = this.i.length; col.set(color); this.p.push(x, y, z); this.n.push(0, 1, 0); this.c.push(col.r * k, col.g * k, col.b * k);
     for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; this.p.push(x + Math.cos(a) * rx, y, z + Math.sin(a) * rz); this.n.push(0, 1, 0); this.c.push(0, 0, 0); this.i.push(s, s + 1 + (i + 1) % 14, s + 1 + i); }
-    return this;
+    this.note('pool', null, s, I, [x, y, z]); return this;
   }
   build() {
     const g = new THREE.BufferGeometry();
@@ -57,10 +61,11 @@ export class Geo {
   }
   mesh(mat = MAT, shadow = true) {
     const m = new THREE.Mesh(this.build(), mat);
-    m.castShadow = m.receiveShadow = shadow && mat === MAT;
+    m.castShadow = m.receiveShadow = shadow && mat === MAT; this.ref.mesh = m;
     return m;
   }
 }
+Geo.tag = null; Geo.skin = false;
 export function group(lit, glow, shadow = true, night = null) {
   const g = new THREE.Group();
   if (lit.p.length) g.add(lit.mesh(MAT, shadow));
@@ -133,6 +138,9 @@ export function makeVehicle(type, color) {
     if (type === 'bike') {
       g.box(0, .5, 0, .5, .4, 2.2, color).box(0, .9, -.3, .45, .18, .9, dark).box(0, .8, .75, .4, .5, .3, color).box(0, 1.25, .65, 1.1, .1, .1, dark);
       e.box(0, .3, .8, .5, .15, .6, 0xff3df2).box(0, .3, -.8, .5, .15, .6, 0xff3df2).box(0, .95, .92, .3, .16, .05, 0xffffdd);
+    } else if (type === 'dozer') {
+      g.box(0, .75, -.3, 2.3, .9, 3.4, color).box(0, 1.65, -.9, 1.9, 1.25, 1.6, glass).box(0, 2.9, -.9, 2.1, .16, 1.8, color).box(0, .2, 2.25, 3.4, 1.5, .3, 0xffffff).box(0, .15, 2.45, 3.4, .3, .25, 0x8a93b0).box(-1, .7, 1.7, .25, .3, 1, dark).box(1, .7, 1.7, .25, .3, 1, dark).box(.7, 1.65, .7, .22, 1.1, .22, dark);
+      for (const a of [-1.25, 1.25]) { g.box(a, .12, -.2, .7, .85, 4, dark); e.box(a, .5, -.2, .74, .12, 3.6, 0xff7a1f); } e.box(0, 1.72, 2.25, 3.4, .1, .32, 0xffd84d).box(0, 3.06, -.9, .5, .25, .5, 0xff7a1f); lights(.8, 1.42, 1.3);
     } else if (type === 'van') {
       g.box(0, .45, 0, 2.3, .6, 5, color).box(0, 1.05, -.7, 2.3, 1.5, 3.5, 0xf6f8ff).box(0, 1.05, 1.6, 2.2, 1, 1.2, glass).box(0, 2.05, 1.5, 2.2, .15, 1.3, color).box(0, 1.6, -.7, 2.34, .3, 3.52, color);
       pads(1, 1.6); lights(.8, 2.52);
@@ -158,11 +166,16 @@ export function makeVehicle(type, color) {
       if (type === 'limo') g.box(0, .97, long / 2 - .9, .2, .12, 1.3, 0xffd84d);
       if (type === 'police') { g.box(0, .5, 0, 2.08, .3, 1.9, 0x1a3fd0); e.box(-.4, 1.62, -.3, .6, .2, .3, 0xff2244).box(.4, 1.62, -.3, .6, .2, .3, 0x2a6bff); }
     }
-    const n = new Geo(), under = { sport: 0xff3df2, hyper: 0xff3df2, limo: 0xffd84d, bike: 0xff3df2, police: 0x2a6bff, truck: 0xff7a1f }[type] || cyan;
+    const n = new Geo(), under = { sport: 0xff3df2, hyper: 0xff3df2, limo: 0xffd84d, bike: 0xff3df2, police: 0x2a6bff, truck: 0xff7a1f, dozer: 0xffd84d }[type] || cyan;
     n.pool(0, .04, 0, 2.5, 3.6, under, .75); if (type !== 'jet' && type !== 'boat') n.pool(0, .05, 7, 2.8, 5.2, 0xfff2c4, .5);
     return [g.build(), e.build(), n.build()];
   });
   const o = new THREE.Group(), n = new THREE.Mesh(parts[2], NIGHT); n.renderOrder = 2; o.add(lit(parts[0]), new THREE.Mesh(parts[1], GLOW), n); o.rotation.order = 'YXZ'; return o;
+}
+// Rammbock vor der Motorhaube, wird pro Stufe größer
+export function makeRam(r, len, l) {
+  const w = r * 1.7 + l * .1, z = len + r * .85, [a, b] = cached(`ram${w}|${z}|${l}`, () => { const g = new Geo(), e = new Geo(); g.box(0, .35, z, w, .28 + l * .12, .28, 0x8a93b0); for (const s of [-1, 1]) g.box(s * w * .3, .3, z - .3, .16, .3, .6, 0x222a44); if (l > 1) for (let i = -1; i < 2; i++) g.box(i * w * .32, .42, z + .25, .2, .2, .34, 0xffffff); e.box(0, .42 + l * .12 + .2, z, w, .07, .3, [0x19f0ff, 0xff3df2, 0xffd84d][l - 1]); return [g.build(), e.build()]; });
+  const o = new THREE.Group(); o.add(lit(a), new THREE.Mesh(b, GLOW)); return o;
 }
 export function palmInto(g, x, z, s = 1, lean = 0, e = null) {
   let px = x; const cols = [0xb98a5a, 0xa67a4c];

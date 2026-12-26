@@ -11,6 +11,7 @@ import { setStation, STATIONS } from './music.js';
 import { makeFigure, makeVehicle, makePiece, dispose, label, addHat, makeGun } from './models.js';
 import { Input } from './input.js';
 import { Net } from './net.js';
+import { Wreck } from './wreck.js';
 import { UI, PAINT, usd } from './ui.js';
 import { sfx, unlock, hum } from './audio.js';
 
@@ -35,7 +36,7 @@ export class Game {
     const sun = this.sun = new THREE.DirectionalLight(0xfff3dc, 1.8); sun.castShadow = true; sun.shadow.mapSize.setScalar(SMALL ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 190 }); sun.shadow.normalBias = .06; sun.shadow.bias = -.0006; s.add(sun, sun.target); this.fx = new Atmos(this, SMALL);
     this.world = new World(s); this.world.apply(this.home0);
     this.pl = { x: this.me.x, y: 0, z: this.me.z, vy: 0, h: 0, ph: 0, ground: true, sy: 0 }; this.world.col.push(this.pl, .45, .5, 1.9); if (L.onRoad(this.pl.x, this.pl.z)) Object.assign(this.pl, L.START);
-    this.fight = new Combat(this);
+    this.fight = new Combat(this); this.wreck = new Wreck(this, SMALL);
     this.actors = new Actors(this, SMALL); this.q = new Quests(this); this.setFigure(); this.setPet(); this.cells();
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 60, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff2f8f, transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false })); this.beam.visible = false; s.add(this.beam);
     this.ui = new UI(this); this.input = new Input($('view'), a => this.act(a)); this.net = new Net(this);
@@ -76,12 +77,12 @@ export class Game {
     if (this.actors.stars) { this.busted(); this.hp = this.maxHp(); return; } const f = Math.min(5000, Math.round(this.me.money * .06)); this.me.money -= f; if (this.car) this.leave(true); this.q.onKO(); this.fight.clear(); this.fight.shots = []; const d = this.world.shops.clinic.door; Object.assign(this.pl, { x: d.x, y: 0, z: d.z + 1.5, vy: 0, sy: 0 }); this.yaw = 0; this.hp = this.maxHp(); this.ui.banner('K. O.', `Die KLINIK hat dich zusammengeflickt: ${usd(f)}`, 'bad'); this.save();
   }
   nearMiss() { this.stat('near', 1); this.me.money += 5; this.addXp(3, true); this.nitro = Math.min(1, this.nitro + .08); this.ui.combo('HAARSCHARF! +5 $'); }
-  income() { let n = this.rent(); for (const [k, l] of Object.entries(this.me.biz)) n += D.bizIncome(k, l); for (const k of Object.keys(this.me.turfs)) n += this.q.turfPay(k); return Math.round(n * (1 + (this.me.skills.biz || 0) * .1)); }
+  income() { let n = this.rent(); for (const [k, l] of Object.entries(this.me.biz)) if (!(this.wreck.biz[k]?.lost > .4)) n += D.bizIncome(k, l); for (const k of Object.keys(this.me.turfs)) n += this.q.turfPay(k); return Math.round(n * (1 + (this.me.skills.biz || 0) * .1)); }
   finale() { for (let i = 0; i < 14; i++) setTimeout(() => this.fx.firework(this.pl.x + (Math.random() - .5) * 50, this.pl.z + (Math.random() - .5) * 50, 24), i * 420); this.ui.banner('NEON CITY IST FREI', 'Danke fürs Spielen. Die Stadt gehört dir!', 'good'); }
   rep(n) { this.me.rep += n; }
   myHouses() { return this.world.buildings.filter(b => this.world.owners[b.id]?.pid === this.pid); }
   houseRent(b) { return L.houseRent(b) * (1 + (this.world.levels[b.block] || 0)); }
-  rent() { return this.myHouses().reduce((s, b) => s + this.houseRent(b), 0); }
+  rent() { return this.myHouses().filter(b => !this.wreck.broken(b)).reduce((s, b) => s + this.houseRent(b), 0); }
   home() { const b = this.inside; return !!b && this.world.owners[b.id]?.pid === this.pid; }
   buyHouse(b) { if (this.world.owners[b.id] || !this.pay(b.price)) return; sfx.cash(); this.emit({ k: 'own', h: b.id, pid: this.pid, name: this.me.name }); this.ui.toast('Gekauft! Das Haus gehört jetzt dir.', 'good'); this.save(); }
   sellHouse(b) { if (this.world.owners[b.id]?.pid !== this.pid) return; this.emit({ k: 'own', h: b.id, pid: null, name: '' }); this.earn(L.sellPrice(b.price)); this.save(); }
@@ -105,11 +106,13 @@ export class Game {
     if (e.k === 'own') { const b = w.byId[e.h]; if (!b || b.kind === 'shop') return; if (w.owners[e.h]?.pid === this.pid && e.pid && e.pid !== this.pid) { this.me.money += b.price; this.ui.toast(`${e.name} war schneller. Geld zurück.`, 'bad'); } w.setOwner(e.h, e.pid ? { pid: e.pid, name: e.name } : null); }
     if (e.k === 'level') w.setLevel(e.b, e.l);
     if (e.k === 'loot') w.takeLoot(e.h, e.i, this.time);
+    if (e.k === 'smash') { const S = this.wreck.thing(e.s); if (S) this.wreck.smash(S, e.c, { remote: true }); }
+    if (e.k === 'mend') { const S = this.wreck.thing(e.s); if (S) this.wreck.mend(S); }
     if (e.k === 'chat') this.ui.chat(e.name, e.text);
     if (e.k === 'give' && e.to === this.pid && from !== this.pid) { this.me.money += e.amt; sfx.cash(); this.ui.toast(`${e.name} schenkt dir ${usd(e.amt)}`, 'good'); }
   }
-  enterWorld(pid, world, taken) { this.save(); if (this.building) this.toggleBuild(); this.pid = pid; this.world.apply(world); for (const k of taken) { const [h, i] = String(k).split(':'); this.world.takeLoot(h, +i, this.time); } }
-  exitWorld() { this.pid = this.me.pid; if (this.building) this.toggleBuild(); this.world.apply(this.home0); }
+  enterWorld(pid, world, taken, broken = {}) { this.save(); if (this.building) this.toggleBuild(); this.pid = pid; this.wreck.reset(); this.world.apply(world); this.wreck.load(broken); for (const k of taken) { const [h, i] = String(k).split(':'); this.world.takeLoot(h, +i, this.time); } }
+  exitWorld() { this.pid = this.me.pid; if (this.building) this.toggleBuild(); this.wreck.reset(); this.world.apply(this.home0); }
   say(text) { text = String(text).trim().slice(0, 120); if (text && this.net.on) this.emit({ k: 'chat', name: this.me.name, text }); }
   netState() { const c = this.car, p = this.pl, f = n => Math.round(n * 100) / 100; return { x: f(c ? c.x : p.x), y: f(c ? c.y : p.y), z: f(c ? c.z : p.z), h: f(c ? c.h : p.h), w: this.actors.stars, c: this.me.shirt, k: this.me.hat, v: c?.type || null, vc: c?.color || 0 }; }
   removeRemote(p) { p.fig?.removeFromParent(); p.veh?.removeFromParent(); if (p.tag) { p.tag.removeFromParent(); p.tag.material.map?.dispose(); p.tag.material.dispose(); } }
@@ -134,7 +137,7 @@ export class Game {
   }
 
   // --- Fahrzeuge ---
-  nearCar() { const { pl } = this; let best = null, bd = 4.2; for (const v of this.actors.cars) { const d = dist(v.x, v.z, pl.x, pl.z) - v.spec.len * .5; if (d < bd && Math.abs(v.y - pl.y) < 3) { bd = d; best = v; } } return best; }
+  nearCar() { const { pl } = this; let best = null, bd = 4.2; for (const v of this.actors.cars) { if (v.fuse) continue; const d = dist(v.x, v.z, pl.x, pl.z) - v.spec.len * .5; if (d < bd && Math.abs(v.y - pl.y) < 3) { bd = d; best = v; } } return best; }
   enter(v) {
     if (this.building) this.toggleBuild(); const a = this.actors, foreign = !v.own && !v.free, was = v.ai; this.task = null; if (a.units.includes(v)) { if (v.cop) a.removeCop(v.cop); a.units.splice(a.units.indexOf(v), 1); }
     v.ai = null; v.v = 0; v.stun = 0; v.free = true; this.car = v; this.idle = 9; sfx.click();
@@ -145,29 +148,31 @@ export class Game {
     for (const [s, f] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const R = c.spec.r + .9, K = c.spec.len + c.spec.r + .8, p = { x: c.x + Math.cos(c.h) * s * R + Math.sin(c.h) * f * K, z: c.z - Math.sin(c.h) * s * R + Math.cos(c.h) * f * K }, q = { ...p }; if (!world.col.push(q, .45, c.y + .5, c.y + 1.9)) { pl.x = p.x; pl.z = p.z; ok = true; break; } }
     if (!ok) { pl.x = c.x; pl.z = c.z; world.col.push(pl, .45, c.y + .5, c.y + 1.9); } pl.y = c.y + .1; pl.vy = 0; pl.sy = pl.y; pl.h = c.h; this.car = null; c.v *= .3; hum(null, 0, 0);
   }
-  damage(hit) { const c = this.car; if (!c) return; const was = c.hp; c.hp = Math.max(0, c.hp - Math.max(0, hit - 6) * .9 * (c.spec.tough || 1)); if (hit > 7) sfx.crash(); if (was > 0 && c.hp <= 0) this.ui.toast('Motor kaputt! Ab in die WERKSTATT 🔧', 'bad'); this.syncCar(c); }
-  syncCar(v) { if (v.own) Object.assign(v.own, { hp: v.hp, color: v.color, turbo: v.turbo }); }
+  damage(hit) { if (!this.car) return; if (hit > 7) sfx.crash(); this.hurtCar(Math.max(0, hit - 6) * .9); }
+  // Bei 0 % brennt der Wagen und explodiert kurz danach. Im Rennen bleibt er fahrbereit.
+  hurtCar(n) { const c = this.car, s = this.q.a?.s; if (!c || c.fuse) return; c.hp = Math.max(this.q.race ? 1 : 0, c.hp - n * (c.spec.tough || 1) * (s?.rush || s?.demo ? .3 : 1)); if (c.hp <= 0) this.wreck.ignite(c); this.syncCar(c); }
+  syncCar(v) { if (v.own) Object.assign(v.own, { hp: v.hp, color: v.color, turbo: v.turbo, ram: v.ram || 0 }); }
   callCar(c, quiet) {
-    const { pl } = this, a = this.actors; if (L.VEHICLES[c.type].boat) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); let p = null; for (let r = 4; r < 420 && !p; r += 4) for (let i = 0; i < 24 && !p; i++) { const x = pl.x + Math.cos(i / 24 * 6.283) * r, z = pl.z + Math.sin(i / 24 * 6.283) * r; if (x > -320 && x < 320 && z > -205 && z < 460 && ![[3, 0], [-3, 0], [0, 3], [0, -3]].some(o => L.isLand(x + o[0], z + o[1]))) p = { x, z }; } a.cars.push(new Vehicle(this, c.type, c.color, p.x, p.z, 0, { own: c, hp: c.hp, turbo: c.turbo })); if (!quiet) { this.setWay(p.x, p.z); this.ui.toast(`${L.VEHICLES[c.type].name} liegt am Ufer`, 'good'); } return; }
+    const { pl } = this, a = this.actors; if (L.VEHICLES[c.type].boat) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); let p = null; for (let r = 4; r < 420 && !p; r += 4) for (let i = 0; i < 24 && !p; i++) { const x = pl.x + Math.cos(i / 24 * 6.283) * r, z = pl.z + Math.sin(i / 24 * 6.283) * r; if (x > -320 && x < 320 && z > -205 && z < 460 && ![[3, 0], [-3, 0], [0, 3], [0, -3]].some(o => L.isLand(x + o[0], z + o[1]))) p = { x, z }; } a.cars.push(new Vehicle(this, c.type, c.color, p.x, p.z, 0, { own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); if (!quiet) { this.setWay(p.x, p.z); this.ui.toast(`${L.VEHICLES[c.type].name} liegt am Ufer`, 'good'); } return; }
     if (!L.isLand(pl.x, pl.z) && !quiet) { this.ui.toast('Geh erst an Land.', 'bad'); return; }
-    if (pl.z > 141) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); const q = { x: pl.x + 4, z: pl.z }; this.world.col.push(q, 2.2, .5, 2); a.cars.push(new Vehicle(this, c.type, c.color, q.x, q.z, 0, { own: c, hp: c.hp, turbo: c.turbo })); return; }
+    if (pl.z > 141) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); const q = { x: pl.x + 4, z: pl.z }; this.world.col.push(q, 2.2, .5, 2); a.cars.push(new Vehicle(this, c.type, c.color, q.x, q.z, 0, { own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); return; }
     const old = a.cars.find(v => v.own === c); if (this.car && this.car === old) return; if (old) { old.mesh.removeFromParent(); a.cars.splice(a.cars.indexOf(old), 1); }
     const n = L.nearestNode(pl.x, pl.z), X = L.roadX(n.i), Z = L.roadZ(n.j), vert = Math.abs(pl.x - X) < Math.abs(pl.z - Z); let best = null;
     for (let k = 0; k < 14; k++) { const o = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 5, p = vert ? { x: X + (pl.x > X ? 4.6 : -4.6), z: clamp(pl.z + o, -120, 120) } : { x: clamp(pl.x + o, -220, 220), z: Z + (pl.z > Z ? 4.6 : -4.6) }; best ??= p; if (!a.cars.some(v => dist(v.x, v.z, p.x, p.z) < 5)) { best = p; break; } }
-    a.cars.push(new Vehicle(this, c.type, c.color, best.x, best.z, vert ? 0 : Math.PI / 2, { own: c, hp: c.hp, turbo: c.turbo })); if (!quiet) this.ui.toast(`${L.VEHICLES[c.type].name} ist da`, 'good');
+    a.cars.push(new Vehicle(this, c.type, c.color, best.x, best.z, vert ? 0 : Math.PI / 2, { own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); if (!quiet) this.ui.toast(`${L.VEHICLES[c.type].name} ist da`, 'good');
   }
   shopCar(b) { return this.actors.cars.filter(v => !v.ai && v.free !== undefined || v.own).filter(v => (v.own || v.free) && dist(v.x, v.z, b.x, b.z + 10) < 26).sort((p, q) => dist(p.x, p.z, this.pl.x, this.pl.z) - dist(q.x, q.z, this.pl.x, this.pl.z))[0]; }
   sellCar(v, val) { const a = this.actors, i = a.cars.indexOf(v); if (i < 0) return; a.cars.splice(i, 1); v.mesh.removeFromParent(); if (v.own) this.me.cars.splice(this.me.cars.indexOf(v.own), 1); else this.rep(-2); this.earn(val); this.save(); }
 
   // --- Verbrechen ---
-  crime(n, text) { if (n <= 0) return; this.actors.wanted(n); sfx.alarm(); this.ui.toast(text, 'bad'); }
+  crime(n, text) { const s = this.q?.a?.s; if (n <= 0 || s?.rush || s?.demo) return; this.actors.wanted(n); sfx.alarm(); this.ui.toast(text, 'bad'); }
   hitPed() { sfx.bad(); if (this.time - this.pedT > 3) { this.pedT = this.time; this.rep(-2); this.crime(1, 'Autsch! Passant angefahren.'); } }
   busted() {
-    const n = this.actors.stars, f = L.fine(n, this.me.money), had = this.me.bag.length; this.me.money -= f; this.me.bag = []; if (this.car) { this.car.v = 0; this.leave(); }
+    const n = this.actors.stars, f = L.fine(n, this.me.money), had = this.me.bag.length + this.me.scrap; this.me.money -= f; const bill = this.wreck.settle(); this.me.money -= bill; this.me.bag = []; this.me.scrap = 0; if (this.car) { this.car.v = 0; this.leave(); }
     this.actors.clear(); for (const c of [...this.actors.cops]) this.actors.removeCop(c); for (const u of [...this.actors.units]) this.actors.removeUnit(u); this.fight.clear(); this.q.fail('Du wurdest verhaftet.'); this.task = null; this.stat('busted', 1);
-    const d = this.world.shops.police.door; Object.assign(this.pl, { x: d.x, y: 0, z: d.z + 1.5, vy: 0, sy: 0 }); this.yaw = 0; sfx.bad(); this.ui.toast(`Verhaftet! ${usd(f)} Strafe${had ? ' und die Beute ist weg' : ''}.`, 'bad'); this.save();
+    const d = this.world.shops.police.door; Object.assign(this.pl, { x: d.x, y: 0, z: d.z + 1.5, vy: 0, sy: 0 }); this.yaw = 0; sfx.bad(); this.ui.toast(`Verhaftet! ${usd(f)} Strafe${bill ? `, ${usd(bill)} Schadenersatz` : ''}${had ? ' und Beute und Schrott sind weg' : ''}.`, 'bad'); this.save();
   }
-  escaped() { this.stat('escape', 1); this.addXp(40 + this.level.l * 4); this.ui.toast('Entkommen! Die Polizei hat aufgegeben.', 'good'); }
+  escaped() { this.wreck.heat = 0; this.stat('escape', 1); this.addXp(40 + this.level.l * 4); this.ui.toast('Entkommen! Die Polizei hat aufgegeben.', 'good'); }
   steal(b, i) {
     if (this.me.bag.length >= L.bagSize(this.me)) { this.ui.toast('Rucksack voll. Verkaufe die Beute im ANKAUF 💎.', 'bad'); return; }
     const l = b.loot[i], hack = this.me.items.hacker;
@@ -193,13 +198,14 @@ export class Game {
     const { pl, world: w } = this, o = []; if (!this.playing) return null; if (this.ride) return { text: 'Aussteigen' }; if (this.car) return this.q.a?.s?.hack ? this.q.prompt() : null;
     const add = (p, r, text, fn, pri = 0) => { const d = dist(p.x, p.z, pl.x, pl.z); if (d < r && pl.y < 3.3) o.push({ d: d + pri, text, fn }); };
     for (const b of w.buildings) {
-      if (Math.abs(b.x - pl.x) > 16 || Math.abs(b.z - pl.z) > 16) continue; const own = w.owners[b.id], mine = own?.pid === this.pid, isIn = this.inside === b;
+      if (Math.abs(b.x - pl.x) > 16 || Math.abs(b.z - pl.z) > 16 || b.S.razed) continue; const own = w.owners[b.id], mine = own?.pid === this.pid, isIn = this.inside === b;
       if (b.kind === 'shop') { if (isIn) add(b.desk, 3.2, `${b.name} öffnen`, () => this.ui.shop(b)); continue; }
       add(b.door, 2.4, mine ? 'Dein Haus verwalten' : own ? `Haus von ${own.name}` : `${b.kind === 'villa' ? 'Villa' : 'Haus'} kaufen · ${usd(b.price)}`, () => this.ui.house(b), .5); if (!isIn) continue;
       if (mine) add(b.bed, 2.4, 'Ausruhen und speichern', () => { this.save(); if (this.actors.stars) this.ui.toast('So kannst du nicht schlafen. Die Polizei sucht dich!', 'bad'); else { sfx.pet(); this.ui.toast('Ausgeruht. Spielstand gesichert.', 'good'); } });
       if (b.help && !own) add(b.help, 2.2, 'Bewohner helfen · 50 $', () => this.donate(50));
       if (b.loot && !mine) b.loot.forEach((l, i) => { if (l.m.visible) add(l, 2.4, `${L.LOOT[i].name} stehlen · ${usd(L.LOOT[i].value)}`, () => this.steal(b, i), -1); });
     }
+    for (const S of this.wreck.live) if (S.grid && S.v >= 600 && S.lost > .15 && !this.q.a?.s?.demo && Math.abs(S.x - pl.x) < S.w / 2 + 4 && Math.abs(S.z - pl.z) < S.d / 2 + 4) o.push({ d: 3, text: `${S.k.name} wieder aufbauen · ${usd(this.wreck.cost(S))}`, fn: () => this.wreck.repair(S) });
     for (const b of w.boards) if (Math.abs(b.x - pl.x) < 5) add(b, 3.6, 'Viertel-Projekt', () => this.ui.board(b.key));
     for (const p of this.net.players.values()) if (p.next && !p.next.v) add(p, 3, `${p.name} 100 $ geben`, () => { if (this.pay(100)) { this.emit({ k: 'give', to: p.pid, amt: 100, name: this.me.name }); this.rep(1); this.ui.toast('Verschenkt', 'good'); } });
     for (const p of this.actors.peds) if (!p.down) add(p, 2.2, p.c < 3 ? 'Geld spenden · 50 $' : 'Ansprechen', () => { p.talk = 3; if (p.c < 3) this.donate(50); else { this.ui.toast(`„${pick(p.c < 6 ? TALK.mid : TALK.rich)}“`); sfx.click(); } }, .3);
@@ -261,7 +267,7 @@ export class Game {
     }
     const sit = c?.type === 'bike'; this.fig.visible = !c || sit; this.fig.position.set(pl.x, pl.sy + (sit ? .38 : .05), pl.z); this.fig.rotation.y = c ? c.h : pl.h;
     const u = this.fig.userData; if (sit) u.sit(); else if (mode === 'air') u.air(); else u.pose(pl.ph, mode === 'idle' ? 0 : mode === 'run' ? 1 : .65); this.gun.visible = !this.building && !c; if (!c && (this.firing || this.fight.swing > 0)) { if (me.weapon === 'bat') this.fig.userData.arm.rotation.x = -2.6 + (.22 - this.fight.swing) * 9; else { u.aim(); this.fig.rotation.y = pl.h; } }
-    this.inside = world.update(pl.x, pl.y, pl.z, this.time); if (c) this.inside = null; this.actors.update(dt, this.time); this.firing = !!inp.fire && !this.building && !this.lock && !this.ride; this.fight.update(dt, this.firing); this.q.update(dt); if (this.car !== c) return this.camera_(dt, inp);
+    this.inside = world.update(pl.x, pl.y, pl.z, this.time); if (c) this.inside = null; this.actors.update(dt, this.time); this.wreck.update(dt); this.firing = !!inp.fire && !this.building && !this.lock && !this.ride; this.fight.update(dt, this.firing); this.q.update(dt); if (this.car !== c) return this.camera_(dt, inp);
     if ((this.hurtT -= dt) < 0) this.heal(7 * dt); for (const k in this.buff) this.buff[k] = Math.max(0, this.buff[k] - dt); if (!c) this.nitro = Math.min(1, this.nitro + dt * .03);
     if (this.task) { const t = this.task; t.t += dt; if (dist(t.x, t.z, pl.x, pl.z) > 1.6) { this.task = null; this.ui.toast('Abgebrochen'); } else if (t.t >= t.dur) { this.task = null; t.done(); } } this.ui.bar(this.task ? this.task.t / this.task.dur : null, this.task?.text);
     for (const q of this.cellList) { if (q.t > 0) { q.t -= dt; q.m.visible = q.t <= 0; continue; } q.m.rotation.y = this.time * 2; if (dist(q.x, q.z, pl.x, pl.z) < (c ? 2.6 : 1.4) && pl.y < 3) { q.t = 70; q.m.visible = false; me.money += 20; sfx.cash(); this.stat('cells', 1); this.addXp(6, true); this.nitro = Math.min(1, this.nitro + .25); this.heal(8); this.ui.combo('ENERGIEZELLE +20 $'); } }
@@ -274,8 +280,10 @@ export class Game {
   }
   camera_(dt, inp) {
     this.yaw -= inp.lx * .0026; this.pitch = clamp(this.pitch + inp.ly * .0024, -.25, 1.35); this.idle = inp.lx || inp.ly ? 0 : this.idle + dt; const { pl, car, world } = this, room = !!this.inside;
-    const pitch = room ? Math.max(this.pitch, .85) : this.pitch, want = car ? 8.6 + Math.abs(car.v) * .07 + car.spec.len : room ? 9 : this.building ? 9 : 6.8; this.cp = this.cp === undefined ? pitch : this.cp + (pitch - this.cp) * Math.min(1, 12 * dt);
-    const hy = pl.sy + (car ? 1.9 : 1.8), k = Math.cos(this.cp), X = pl.x - Math.sin(this.yaw) * k * want, Y = Math.max(.4, hy + Math.sin(this.cp) * want), Z = pl.z - Math.cos(this.yaw) * k * want, f = room ? 1 : Math.max(.12, world.col.ray(pl.x, hy, pl.z, X, Y, Z) * .94);
+    // Im Auto durch ein Gebäude: Kamera duckt sich und folgt durch das Loch in der Wand
+    if (car) { const p = Math.max(.2, this.pitch), k = Math.cos(p) * 9, h = pl.sy + 1.9; if (world.col.ray(pl.x, h, pl.z, pl.x - Math.sin(this.yaw) * k, h + Math.sin(p) * 9, pl.z - Math.cos(this.yaw) * k) < .8) this.duck = .45; } this.duck = Math.max(0, (this.duck || 0) - dt); const duck = !!car && this.duck > 0;
+    const pitch = room ? Math.max(this.pitch, .85) : duck ? Math.min(this.pitch, .06) : this.pitch, want = duck ? 5.2 + car.spec.len : car ? 8.6 + Math.abs(car.v) * .07 + car.spec.len : room ? 9 : this.building ? 9 : 6.8; this.cp = this.cp === undefined ? pitch : this.cp + (pitch - this.cp) * Math.min(1, 12 * dt);
+    const hy = pl.sy + (car ? 1.9 : 1.8), k = Math.cos(this.cp), X = pl.x - Math.sin(this.yaw) * k * want, Y = Math.max(.4, hy + Math.sin(this.cp) * want), Z = pl.z - Math.cos(this.yaw) * k * want, f = room ? 1 : Math.max(car ? .62 : .12, world.col.ray(pl.x, hy, pl.z, X, Y, Z) * .94);
     this.cf = this.cf === undefined || f < this.cf ? f : this.cf + (f - this.cf) * Math.min(1, 6 * dt); const q = this.cf; this.camera.position.set(pl.x + (X - pl.x) * q, hy + (Y - hy) * q, pl.z + (Z - pl.z) * q); this.camera.lookAt(pl.x, hy + .3, pl.z);
     const sh = this.fx.shake * .5; if (sh) { this.camera.position.x += (Math.random() - .5) * sh; this.camera.position.y += (Math.random() - .5) * sh; } const fv = (innerWidth < innerHeight ? 74 : 62) + (car ? Math.min(16, Math.abs(car.v) * .3) : 0) + (this.nitroing ? 7 : 0); if (Math.abs(fv - this.camera.fov) > .1) { this.camera.fov += (fv - this.camera.fov) * Math.min(1, 5 * dt); this.camera.updateProjectionMatrix(); } if (this.ride) this.rideStep(dt, inp);
     const sx = Math.round(pl.x / 4) * 4, sz = Math.round(pl.z / 4) * 4; this.sun.target.position.set(sx, 0, sz); const so = this.fx.sunOff || [45, 85, 40]; this.sun.position.set(sx + so[0], so[1], sz + so[2]);

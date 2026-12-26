@@ -47,17 +47,18 @@ export function rng(seed) {
 
 export const VEHICLES = {
   city:   { name: 'Stadtflitzer', price: 900,   max: 22, acc: 12, turn: 2.1, r: 1.15, len: 1.3 },
-  bike:   { name: 'Hoverbike',    price: 1400, lvl: 2,  max: 31, acc: 20, turn: 2.6, r: 0.7,  len: 0.7 },
-  van:    { name: 'Cargo-Van',    price: 1800, lvl: 2,  max: 19, acc: 9,  turn: 1.7, r: 1.3,  len: 1.7 },
+  bike:   { name: 'Hoverbike',    price: 1400, lvl: 2,  max: 31, acc: 20, turn: 2.6, r: 0.7,  len: 0.7, mass: .5 },
+  van:    { name: 'Cargo-Van',    price: 1800, lvl: 2,  max: 19, acc: 9,  turn: 1.7, r: 1.3,  len: 1.7, mass: 1.6 },
   sport:  { name: 'Neon GT',      price: 6000, lvl: 5,  max: 39, acc: 24, turn: 2.2, r: 1.15, len: 1.4 },
-  limo:   { name: 'Royal 4000',   price: 9000, lvl: 8,  max: 32, acc: 16, turn: 1.7, r: 1.25, len: 2.1 },
+  limo:   { name: 'Royal 4000',   price: 9000, lvl: 8,  max: 32, acc: 16, turn: 1.7, r: 1.25, len: 2.1, mass: 1.4 },
   flyer:  { name: 'Skyglider (fliegt!)', price: 16000, lvl: 10, max: 36, acc: 18, turn: 2.0, r: 1.4, len: 1.4, fly: true },
   buggy:  { name: 'Strandbuggy',  price: 3200, lvl: 3,  max: 30, acc: 21, turn: 2.5, r: 1.1,  len: 1.1 },
-  truck:  { name: 'Titan-Truck',  price: 24000, lvl: 12, max: 27, acc: 15, turn: 1.6, r: 1.5,  len: 2,   tough: .35 },
+  truck:  { name: 'Titan-Truck',  price: 24000, lvl: 12, max: 27, acc: 15, turn: 1.6, r: 1.5,  len: 2,   tough: .35, mass: 2.6 },
+  dozer:  { name: 'Bulldozer „Bertha“', price: 14000, lvl: 6, max: 15, acc: 13, turn: 1.9, r: 1.65, len: 1.5, tough: .14, mass: 5 },
   hyper:  { name: 'Hyperion X',   price: 65000, lvl: 20, max: 50, acc: 34, turn: 2.3, r: 1.15, len: 1.5 },
   jet:    { name: 'Jetski',       price: 2200, lvl: 3,  max: 30, acc: 18, turn: 2.4, r: .8,   len: .8,  boat: true },
   boat:   { name: 'Speedboot',    price: 12000, lvl: 7, max: 42, acc: 20, turn: 1.7, r: 1.4,  len: 2.2, boat: true },
-  police: { name: 'Polizeiwagen', price: 0,     max: 31, acc: 18, turn: 2.3, r: 1.2,  len: 1.4 },
+  police: { name: 'Polizeiwagen', price: 0,     max: 31, acc: 18, turn: 2.3, r: 1.2,  len: 1.4, mass: 1.2 },
 };
 export const ITEMS = {
   shoes:  { name: 'Turbo-Schuhe',   price: 400,  desc: 'Du rennst 25 % schneller.' },
@@ -113,7 +114,7 @@ export const newWorldState = () => ({ builds: [], owners: {}, levels: {} });
 export const newPlayer = () => ({
   pid: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), name: 'Spieler', money: 250, rep: 0,
   bag: [], items: {}, cars: [], pet: null, shirt: 0x00b8d9, x: START.x, z: START.z,
-  xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, chips: [], fish: {}, hi: {}, goals: [], tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, daily: '',
+  xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, chips: [], fish: {}, hi: {}, goals: [], scrap: 0, ins: 0, tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, daily: '',
 });
 
 // --- Prüfung von Netzwerkdaten: nur gültige, begrenzte Werte kommen ins Spiel. ---
@@ -127,6 +128,11 @@ export const cleanPiece = p => (p && id(p.id) && has(PIECES, p.t) && num(p.x) &&
   && int(p.r, 0, 3) && int(p.c, 0, 0xffffff) && id(p.o))
   ? { id: p.id, t: p.t, x: p.x, y: p.y, z: p.z, r: p.r, c: p.c, o: p.o } : null;
 
+const thing = v => int(v, 0, 9999) || typeof v === 'string' && /^p[\w-]{1,24}$/.test(v), cleanCells = c => (Array.isArray(c) ? c.slice(0, 600).filter(i => int(i, 0, 5000)) : []);
+export function cleanBroken(o) {
+  const out = {}; if (o && typeof o === 'object') for (const [k, c] of Object.entries(o).slice(0, 1500)) if (/^(\d{1,4}|p[\w-]{1,24})$/.test(k)) { const q = cleanCells(c); if (q.length) out[k] = q; }
+  return out;
+}
 export function cleanEvent(e) {
   if (!e || typeof e !== 'object') return null;
   switch (e.k) {
@@ -135,6 +141,8 @@ export function cleanEvent(e) {
     case 'own': return house(e.h) && (e.pid === null || id(e.pid)) ? { k: 'own', h: e.h, pid: e.pid, name: cleanName(e.name) } : null;
     case 'level': return block(e.b) && int(e.l, 1, 3) ? { k: 'level', b: e.b, l: e.l } : null;
     case 'loot': return house(e.h) && int(e.i, 0, 4) ? { k: 'loot', h: e.h, i: e.i } : null;
+    case 'smash': { const c = cleanCells(e.c); return thing(e.s) && c.length ? { k: 'smash', s: e.s, c } : null; }
+    case 'mend': return thing(e.s) ? { k: 'mend', s: e.s } : null;
     case 'chat': { const text = String(e.text ?? '').slice(0, 120).trim(); return text ? { k: 'chat', name: cleanName(e.name), text } : null; }
     case 'give': return id(e.to) && int(e.amt, 1, 1000) ? { k: 'give', to: e.to, amt: e.amt, name: cleanName(e.name) } : null;
     default: return null;
@@ -165,7 +173,7 @@ export function cleanPlayer(p) {
   if (Array.isArray(p.bag)) d.bag = p.bag.filter(i => int(i, 0, 4)).slice(0, 15);
   for (const k of Object.keys(ITEMS)) if (int(p.items?.[k], 1, 99)) d.items[k] = p.items[k];
   if (Array.isArray(p.cars)) d.cars = p.cars.filter(c => c && has(VEHICLES, c.type) && int(c.color, 0, 0xffffff)).slice(0, 20)
-    .map(c => ({ type: c.type, color: c.color, turbo: !!c.turbo, hp: num(c.hp, 100) ? Math.max(0, c.hp) : 100 }));
+    .map(c => ({ type: c.type, color: c.color, turbo: !!c.turbo, ram: int(c.ram, 1, 3) ? c.ram : 0, hp: num(c.hp, 100) ? Math.max(0, c.hp) : 100 }));
   if (['dog', 'cat', 'robo'].includes(p.pet)) d.pet = p.pet;
   if (int(p.shirt, 0, 0xffffff)) d.shirt = p.shirt;
   if (num(p.x) && num(p.z) && isLand(p.x, p.z)) { d.x = p.x; d.z = p.z; }
@@ -173,9 +181,10 @@ export function cleanPlayer(p) {
   if (num(p.xp, 1e9)) d.xp = Math.max(0, Math.floor(p.xp));
   d.skills = nums(p.skills, Object.keys(D.SKILLS), 1, 5); d.weapons = { bat: 1, ...nums(p.weapons, Object.keys(D.WEAPONS), 1, 5) }; if (d.weapons[p.weapon]) d.weapon = p.weapon;
   d.stats = nums(p.stats, Object.keys(D.ACH), 0, 1e12, false); d.ach = nums(p.ach, Object.keys(D.ACH), 1, 3); d.races = nums(p.races, Object.keys(D.RACES), 1, 3); d.best = nums(p.best, Object.keys(D.RACES), 1, 1e4, false);
-  d.miss = nums(p.miss, Object.keys(D.MISSIONS), 0, 6); d.turfs = nums(p.turfs, Object.keys(D.TURFS), 1, 1); d.biz = nums(p.biz, Object.keys(D.BIZ), 1, 10); d.hi = nums(p.hi, ['snake', 'brick', 'stars', 'dance'], 0, 1e9);
+  d.miss = nums(p.miss, Object.keys(D.MISSIONS), 0, 6); d.turfs = nums(p.turfs, Object.keys(D.TURFS), 1, 1); d.biz = nums(p.biz, Object.keys(D.BIZ), 1, 10); d.hi = nums(p.hi, ['snake', 'brick', 'stars', 'dance', 'rush'], 0, 1e9);
   d.fish = nums(p.fish, D.FISH.map(f => f[0]), 1, 1e6); if (Array.isArray(p.chips)) d.chips = [...new Set(p.chips.filter(i => int(i, 0, 59)))];
   if (Array.isArray(p.goals)) d.goals = p.goals.filter(g => g && D.GOALS.some(q => q[0] === g.k) && num(g.n, 1e9) && g.n > 0 && num(g.b, 1e12)).slice(0, 3).map(g => ({ k: g.k, n: g.n, b: g.b }));
+  if (num(p.scrap, 1e6)) d.scrap = Math.max(0, Math.floor(p.scrap)); if (int(p.ins, 0, 3)) d.ins = p.ins;
   if (int(p.tut, 0, 99)) d.tut = p.tut; if (Array.isArray(p.hats)) d.hats = p.hats.filter(h => has(D.HATS, h)).slice(0, 20); if (has(D.HATS, p.hat)) d.hat = p.hat;
   if (num(p.tod, 24) && p.tod >= 0) d.tod = p.tod; if (int(p.arena, 0, 9999)) d.arena = p.arena; if (int(p.station, 0, 3)) d.station = p.station; if (int(p.gfx, 0, 2)) d.gfx = p.gfx; if (typeof p.daily === 'string') d.daily = p.daily.slice(0, 10);
   return d;

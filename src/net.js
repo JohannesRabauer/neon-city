@@ -1,5 +1,5 @@
 // Mehrspieler: Ein Spieler ist Gastgeber, bis zu vier verbinden sich direkt per WebRTC.
-import { cleanEvent, cleanState, cleanWorld, cleanName, MAX_PLAYERS } from './logic.js';
+import { cleanEvent, cleanState, cleanWorld, cleanBroken, cleanName, MAX_PLAYERS } from './logic.js';
 const PREFIX = 'neoncity4000-v2-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const okId = v => typeof v === 'string' && /^[\w-]{1,24}$/.test(v);
 
@@ -29,7 +29,7 @@ export class Net {
         if (!okId(m.pid)) return;
         let pid = m.pid, k = 2; while (pid === this.g.pid || this.players.has(pid)) pid = `${m.pid.slice(0, 20)}-${k++}`;
         info.pid = pid; info.name = cleanName(m.name); this.conns.set(c, info); this.add(pid, info.name);
-        c.send({ t: 'welcome', you: pid, world: this.g.world.state(), taken: [...this.g.world.taken.keys()], players: this.roster() });
+        c.send({ t: 'welcome', you: pid, world: this.g.world.state(), taken: [...this.g.world.taken.keys()], broken: this.g.wreck.state(), players: this.roster() });
         this.cast({ t: 'join', pid, name: info.name }, c);
       } else if (!info.pid) return;
       else if (m.t === 's') { const s = cleanState(m.s), p = this.players.get(info.pid); if (s && p) p.next = s; }
@@ -54,7 +54,7 @@ export class Net {
           if (!m || typeof m !== 'object') return;
           if (m.t === 'full') { clearTimeout(to); rej(new Error('Der Raum ist voll (5 Spieler).')); }
           else if (m.t === 'welcome' && okId(m.you)) {
-            clearTimeout(to); this.role = 'client'; this.code = code; this.seen = Date.now(); this.g.enterWorld(m.you, cleanWorld(m.world), Array.isArray(m.taken) ? m.taken : []);
+            clearTimeout(to); this.role = 'client'; this.code = code; this.seen = Date.now(); this.g.enterWorld(m.you, cleanWorld(m.world), Array.isArray(m.taken) ? m.taken : [], cleanBroken(m.broken));
             for (const [pid, n] of Object.entries(m.players || {})) if (okId(pid) && pid !== m.you) this.add(pid, cleanName(n)); this.beat(); res();
           } else if (this.role === 'client') this.fromHost(m);
         });

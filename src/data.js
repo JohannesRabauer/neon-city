@@ -133,6 +133,20 @@ export function arenaWave(n) {
   const w = ['grunt', Math.min(9, 1 + Math.ceil(n * .7))]; if (n > 2) w.push('gunner', Math.min(6, n >> 1)); if (n > 4) w.push('drone', Math.min(6, (n - 2) >> 1)); if (n > 6) w.push('heavy', Math.min(5, (n - 3) >> 2)); if (n > 9) w.push('ninja', Math.min(6, (n - 5) >> 2)); if (n % 5 === 0) w.push('boss', Math.min(4, Math.ceil(n / 10))); return w;
 }
 
+// Zerstörbares: Name, Wert in $, nötige Wucht, cs = Zellgröße, fh = Stockwerkshöhe. Ohne cs fliegt das Ding am Stück weg.
+export const MATTER = {
+  lamp: { name: 'Laterne', v: 150, str: 4 }, palm: { name: 'Palme', v: 120, str: 7 }, tree: { name: 'Baum', v: 90, str: 6 }, bench: { name: 'Bank', v: 60, str: 3 }, umbrella: { name: 'Sonnenschirm', v: 50, str: 2 }, board: { name: 'Infotafel', v: 80, str: 4 },
+  junk: { name: 'Gerümpel', v: 15, str: 3 }, play: { name: 'Spielgerät', v: 250, str: 5 }, barrier: { name: 'Sperre', v: 250, str: 8, evil: true }, post: { name: 'Pfosten', v: 250, str: 9 }, wheel: { name: 'Riesenrad', v: 80000, str: 15 },
+  piece: { name: 'Bauteil', v: 20, str: 5 },
+  hedge: { name: 'Hecke', v: 200, str: 3, cs: 2.4, fh: 9 }, rail: { name: 'Geländer', v: 900, str: 5, cs: 4, fh: 9 }, fountain: { name: 'Brunnen', v: 3000, str: 12, cs: 2.3, fh: 9 },
+  house: { name: 'Haus', v: 900, str: 9, cs: 2.2, fh: 3.4 }, villa: { name: 'Villa', v: 12000, str: 12, cs: 2.6, fh: 4.6 }, shop: { name: 'Geschäft', v: 8000, str: 12, cs: 2.6, fh: 4.4 }, tower: { name: 'Hochhaus', v: 12000, str: 15, cs: 3.2, fh: 4 }, deco: { name: 'Strandhaus', v: 10000, str: 13, cs: 3, fh: 3 },
+  kiosk: { name: 'Spielbude', v: 1800, str: 8, cs: 2.5, fh: 4 }, lab: { name: 'Labor', v: 9000, str: 13, cs: 2.6, fh: 4 }, light: { name: 'Leuchtturm', v: 9000, str: 15, cs: 2, fh: 4 }, guard: { name: 'Rettungsturm', v: 600, str: 5, cs: 2, fh: 2 }, crate: { name: 'Container', v: 500, str: 8, cs: 2.7, fh: 3 },
+  synd: { name: 'Syndikat-Turm', v: 300000, str: 18, cs: 4.5, fh: 5, evil: true, lock: 'nova' },
+};
+export const RAM_COST = [900, 3500, 12000]; // Rammbock-Stufen
+export const INSURE = [[1500, 30], [9000, 55], [40000, 80]]; // Preis, Deckung in %
+export const WANTED = [400, 3000, 12000, 35000, 90000]; // Sachschaden je Fahndungsstern
+
 export const BIZ = {
   ice:    { name: 'Eisdiele Polar', icon: '🍦', price: 1500, inc: 30, at: [-60, 138.4] },
   surf:   { name: 'Surfshop Welle', icon: '🏄', price: 4000, inc: 75, at: [-110, 138.4] },
@@ -152,6 +166,8 @@ export const JOBS = {
   parcel: { name: 'Paketbote', icon: '📦', desc: 'Zu Fuß oder mit Fahrzeug, ohne Zeitdruck', lvl: 1 },
   taxi:   { name: 'Taxi', icon: '🚕', desc: 'Fahrgäste abholen und ans Ziel bringen', lvl: 1 },
   express:{ name: 'Eilkurier', icon: '⏱️', desc: 'Guter Lohn, aber die Uhr läuft', lvl: 2 },
+  rush:   { name: 'Crash-Rausch', icon: '🧨', desc: 'Eine Minute lang alles kurz und klein fahren. NEON TV zahlt für den Schaden', lvl: 2 },
+  demo:   { name: 'Abrissfirma', icon: '🏚️', desc: 'Hochhäuser legal einreißen, Bulldozer inklusive. Schaden daneben kostet Lohn', lvl: 3 },
   medic:  { name: 'Rettungsdienst', icon: '🚑', desc: 'Patienten einsammeln und in die Klinik bringen', lvl: 4 },
   fire:   { name: 'Feuerwehr', icon: '🔥', desc: 'Brände löschen, bevor sie sich ausbreiten', lvl: 5 },
   bounty: { name: 'Kopfgeldjäger', icon: '🎯', desc: 'Flüchtige Fahrzeuge rammen oder beschießen', lvl: 7 },
@@ -170,12 +186,13 @@ export const ACH = {
   air: ['Überflieger', '🪂', [5, 60, 300], 's Flugzeit bei Sprüngen'], near: ['Haarscharf', '😱', [10, 150, 800], 'knappe Überholmanöver'], dance: ['Tanzkönig', '🕺', [1, 10, 40], 'Tänze geschafft'],
   arcade: ['Highscore', '🕹️', [3, 25, 100], 'Runden am Automaten'], pets: ['Tierfreund', '🐾', [3, 40, 200], 'Tiere gestreichelt'], cells: ['Sammler', '🔋', [10, 200, 1000], 'Energiezellen'],
   event: ['Zur rechten Zeit', '⚡', [2, 20, 80], 'Stadtereignisse gemeistert'], earned: ['Tycoon', '💰', [5000, 200000, 3000000], '$ verdient'], heist: ['Meistercoup', '🏦', [1, 5, 20], 'Bankcoups'],
+  smash: ['Abrissbirne', '🧨', [25, 400, 3000], 'Mal etwas zerlegt'], razed: ['Dem Erdboden gleich', '🏚️', [1, 20, 120], 'Gebäude eingerissen'], dmg: ['Millionenschaden', '💸', [20000, 400000, 5000000], '$ Schaden'],
 };
 export const ACH_REWARD = [[250, 80], [2500, 500], [20000, 3000]];
 // Laufende Ziele: [Statistik, Text, Menge auf Stufe 1, Zuwachs pro Stufe]
 export const GOALS = [
   ['jobs', 'Erledige # Jobs', 2, .12], ['ko', 'Besiege # Gegner', 5, .8], ['wins', 'Gewinne # Rennen', 1, .05], ['cells', 'Sammle # Energiezellen', 6, .3], ['drift', 'Sammle # Driftpunkte', 250, 60], ['near', 'Schaffe # knappe Überholmanöver', 4, .5],
-  ['fish', 'Fange # Fische', 2, .12], ['pets', 'Streichle # Tiere', 3, .1], ['loot', 'Stiehl # Wertsachen', 2, .12], ['give', 'Spende # $ im Rostviertel', 100, 90], ['event', 'Meistere # Stadtereignisse', 1, .06], ['km', 'Fahre # km', 3, .25], ['build', 'Setze # Bauteile', 4, .2], ['arcade', 'Spiele # Runden am Automaten', 1, .06], ['dance', 'Schaffe # Tänze', 1, .05], ['air', 'Sammle # s Flugzeit mit Sprüngen', 3, .3],
+  ['smash', 'Zerlege # Dinge', 12, 1], ['razed', 'Reiße # Gebäude ein', 1, .06], ['fish', 'Fange # Fische', 2, .12], ['pets', 'Streichle # Tiere', 3, .1], ['loot', 'Stiehl # Wertsachen', 2, .12], ['give', 'Spende # $ im Rostviertel', 100, 90], ['event', 'Meistere # Stadtereignisse', 1, .06], ['km', 'Fahre # km', 3, .25], ['build', 'Setze # Bauteile', 4, .2], ['arcade', 'Spiele # Runden am Automaten', 1, .06], ['dance', 'Schaffe # Tänze', 1, .05], ['air', 'Sammle # s Flugzeit mit Sprüngen', 3, .3],
 ];
 export const goalReward = l => ({ money: 150 + l * l * 6 + l * 60, xp: 60 + l * 22 });
 

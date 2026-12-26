@@ -1,6 +1,6 @@
 // Verkehr, Passanten, Tiere und Polizei. Läuft bei jedem Spieler lokal.
 import { VEHICLES, WORLD, COLS, ROWS, blockX, blockZ, roadX, roadZ, clamp, dist, wrapAngle, nearestNode, nextNode, isLand } from './logic.js';
-import { makeFigure, makeVehicle, makeAnimal } from './models.js';
+import { makeFigure, makeVehicle, makeAnimal, makeRam } from './models.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
 const CARC = [0xff5c7a, 0x37c8ff, 0xffd84d, 0x9b5cff, 0xffffff, 0x37e09a, 0xff8a1f];
@@ -9,9 +9,10 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export class Vehicle {
   constructor(g, type, color, x, z, h, o = {}) {
     Object.assign(this, { type, color, x, y: 0, z, h, v: 0, vy: 0, hp: 100, turbo: false, own: null, ai: null, stun: 0, crash: 0, mh: h, slip: 0, air: 0, up: 0, tilt: 0 }, o);
-    this.spec = VEHICLES[type]; this.mesh = makeVehicle(type, color); g.scene.add(this.mesh); if (this.spec.boat) this.y = -.95; this.place(0);
+    this.g = g; this.spec = VEHICLES[type]; this.mesh = makeVehicle(type, color); this.bumper(); g.scene.add(this.mesh); if (this.spec.boat) this.y = -.95; this.place(0);
   }
-  paint(g, color) { this.color = color; this.mesh.removeFromParent(); this.mesh = makeVehicle(this.type, color); g.scene.add(this.mesh); this.place(0); }
+  paint(g, color) { this.color = color; this.mesh.removeFromParent(); this.mesh = makeVehicle(this.type, color); this.bumper(); g.scene.add(this.mesh); this.place(0); }
+  bumper() { if (this.ram) this.mesh.add(makeRam(this.spec.r, this.spec.len, this.ram)); }
   place(t) { this.mesh.position.set(this.x, this.y + Math.sin(t * 3 + this.x) * .04 + .05, this.z); this.mesh.rotation.y = this.h; this.mesh.rotation.x = this.tilt; this.mesh.rotation.z = clamp(wrapAngle(this.h - this.mh) * .25, -.2, .2); }
   // Arcade-Fahrphysik. Rückgabe: Stärke eines Aufpralls.
   drive(col, gas, steer, dt, lift = 0, hand = false, nitro = false) {
@@ -25,7 +26,7 @@ export class Vehicle {
       this.x += mx * this.v * dt / n; this.z += mz * this.v * dt / n;
       for (const e of [1, -1]) {
         const ox = sx * s.len * e, oz = cz * s.len * e, p = { x: this.x + ox, z: this.z + oz }, ax = p.x, az = p.z;
-        if (!col.push(p, s.r, this.y + .6, this.y + 1.5)) continue;
+        this.v = this.g.wreck.ram(this, p, s.r); if (!col.push(p, s.r, this.y + .6, this.y + 1.5)) continue;
         const dx = p.x - ax, dz = p.z - az, along = Math.abs(dx * mx + dz * mz) / (Math.hypot(dx, dz) || 1); this.x += dx; this.z += dz;
         if (along > .35 && Math.sign(dx * mx + dz * mz) === -Math.sign(this.v)) { impact = Math.max(impact, Math.abs(this.v) * along); this.v *= along > .7 ? -.25 : .7; } else this.v *= .985;
       }
@@ -56,13 +57,14 @@ export class Vehicle {
 export class Actors {
   constructor(g, mobile) {
     this.g = g; this.nearT = new Map(); this.cars = []; this.peds = []; this.animals = []; this.cops = []; this.units = []; this.spawnT = 0; this.stars = 0; this.lost = 0; this.known = null; this.bust = 0; this.seen = false;
-    for (const p of g.world.parked) this.cars.push(new Vehicle(g, p.type, p.color, p.x, p.z, p.h, { free: p.free }));
+    for (const p of g.world.parked) this.park(p);
     for (let i = 0; i < (mobile ? 13 : 20); i++) this.addTraffic(i % 9 === 4 ? 'police' : pick(['city', 'city', 'van', 'sport', 'bike', 'limo']));
     for (let i = 0; i < (mobile ? 24 : 42); i++) this.addPed();
     for (const p of g.world.parks) for (let i = 0; i < 5; i++) this.addAnimal(i % 2 ? 'cat' : 'dog', p.x, p.z, 13);
     for (let i = 0; i < 7; i++) this.addAnimal('bird', 0, 0, 11);
     for (let i = 0; i < 6; i++) this.addAnimal(i % 2 ? 'cat' : 'dog', blockX(i % 3), blockZ(i < 3 ? 1 : 3), 4);
   }
+  park(p) { this.cars.push(new Vehicle(this.g, p.type, p.color, p.x, p.z, p.h, { free: p.free, home: p })); }
   addTraffic(type) {
     const i = Math.floor(rand(0, COLS)), j = Math.floor(rand(0, ROWS + 1)), v = new Vehicle(this.g, type, type === 'police' ? 0xffffff : pick(CARC), 0, 0, Math.PI / 2);
     v.ai = { mode: 'traffic', i: i + 1, j, dx: 1, dz: 0, wait: 0, leg: 1 }; const w = this.lane(v.ai); v.x = w.x - rand(4, 36); v.z = w.z; this.cars.push(v); return v;
@@ -81,7 +83,7 @@ export class Actors {
   update(dt, t) {
     const { pl, car, world } = this.g, px = pl.x, pz = pl.z;
     for (const v of this.cars) {
-      if (v !== car) { if (v.ai?.mode === 'traffic') this.traffic(v, dt); else if (v.ai?.mode === 'flee') this.flee(v, dt); else if (!v.ai) { v.v ? v.drive(world.col, 0, 0, dt, null) : v.y > 0 && v.settle(world.col, dt, null); } }
+      if (v !== car && !v.kx && !v.kz && !v.fuse) { if (v.ai?.mode === 'traffic') this.traffic(v, dt); else if (v.ai?.mode === 'flee') this.flee(v, dt); else if (!v.ai) { v.v ? v.drive(world.col, 0, 0, dt, null) : v.y > 0 && v.settle(world.col, dt, null); } }
       v.crash = Math.max(0, v.crash - dt); v.mesh.visible = v === car || dist(v.x, v.z, px, pz) < 170; v.place(t);
     }
     this.collide(); this.near(); this.people(dt); this.beasts(dt, t); this.police(dt);
@@ -123,7 +125,7 @@ export class Actors {
       b.x += nx * o * (ai ? .6 : 1); b.z += nz * o * (ai ? .6 : 1); if (ai) { a.x -= nx * o * .4; a.z -= nz * o * .4; }
       if (!b.ai) { const p = { x: b.x, z: b.z }; g.world.col.push(p, b.spec.r, b.y + .6, b.y + 1.5); b.x = p.x; b.z = p.z; }
       if (b === g.q.prey && a === car && hit > 3 && !b.crash) { b.crash = .5; g.q.hitPrey(hit * 7); }
-      if (hit > 5) { if (ai) a.v *= .55; if (b.ai?.mode === 'traffic') b.stun = 1.6; else b.v = clamp(b.v + hit * .3, -12, 12); if (car && (a === car || b === car) && !car.crash) { car.crash = .8; g.damage(hit); if (a === car && b.type === 'police') g.crime(1, 'Polizeiauto gerammt!'); } }
+      if (hit > 5) { const ma = a.spec.mass || 1, mb = b.spec.mass || 1, me = a === car, P = g.wreck.power(a); if (ai) a.v *= .95 - .5 * mb / (ma + mb); if (b.ai) b.stun = 1.6; if (b !== car && b !== g.q.prey && !(b.bump > g.time)) { b.bump = g.time + .25; g.wreck.hitCar(b, Math.max(0, hit - 5) * 2.4 * P, me, nx * hit * Math.min(2.2, ma), nz * hit * Math.min(2.2, ma), hit > 16 ? hit * .22 : 0); } if (car && (a === car || b === car) && !car.crash) { car.crash = .8; g.damage(hit); if (a === car && b.type === 'police') g.crime(1, 'Polizeiauto gerammt!'); } }
     }
   }
   people(dt) {
@@ -163,7 +165,7 @@ export class Actors {
 
   // --- Polizei ---
   wanted(n) { if (!this.stars) this.spawnT = 4.5; this.stars = clamp(this.stars + n, 0, 5); this.lost = 0; this.known = { x: this.g.pl.x, z: this.g.pl.z }; }
-  clear() { this.stars = 0; this.lost = 0; this.bust = 0; }
+  clear() { this.g.wreck.heat = 0; this.stars = 0; this.lost = 0; this.bust = 0; }
   removeUnit(v) { v.mesh.removeFromParent(); this.cars.splice(this.cars.indexOf(v), 1); this.units.splice(this.units.indexOf(v), 1); }
   removeCop(c) { c.fig.removeFromParent(); this.cops.splice(this.cops.indexOf(c), 1); if (c.car) c.car.cop = null; }
   emp() { let n = 0; const { pl } = this.g; for (const u of [...this.units, ...this.cops]) if (dist(u.x, u.z, pl.x, pl.z) < 28) { u.stun = 8; u.v = 0; n++; } return n; }
