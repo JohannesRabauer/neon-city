@@ -12,6 +12,7 @@ import { animateRegions } from './regions.js';
 import { setStation, STATIONS } from './music.js';
 import { Geo, makeFigure, makeVehicle, makePiece, dispose, addHat, makeGun, SEAT } from './models.js';
 import { Input } from './input.js';
+import { Trade } from './trade.js';
 import { Net, cleanCode } from './net.js';
 import { Party, nearFree } from './party.js';
 import { FLAG } from './wire.js';
@@ -47,7 +48,7 @@ export class Game {
     this.fight = new Combat(this); this.wreck = new Wreck(this, SMALL);
     this.actors = new Actors(this, SMALL); this.q = new Quests(this); this.setFigure(); this.setPet(); this.cells();
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 60, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff2f8f, transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false })); this.beam.visible = false; s.add(this.beam);
-    this.ui = new UI(this); this.input = new Input($('view'), a => this.act(a)); this.show = new Show(this); this.party = new Party(this); this.net = new Net(this); this.pass = null; this.emote = null;
+    this.ui = new UI(this); this.input = new Input($('view'), a => this.act(a)); this.show = new Show(this); this.party = new Party(this); this.net = new Net(this); this.trade = new Trade(this); this.pass = null; this.emote = null;
     if (this.me.gfx === null) this.me.gfx = SMALL ? 1 : 2; this.fx.setQuality(this.me.gfx); this.input.size(this.me.btn);
     const fit = () => { r.setSize(innerWidth, innerHeight, false); this.camera.aspect = innerWidth / innerHeight; this.camera.fov = innerWidth < innerHeight ? 74 : 62; this.camera.updateProjectionMatrix(); this.fx.resize(); }; addEventListener('resize', fit); fit();
     addEventListener('pagehide', () => { this.save(); if (this.net.on) { this.gone = true; this.net.quit(); } }); addEventListener('pageshow', e => { if (e.persisted && this.gone) location.reload(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.save(); this.hid = Date.now(); } else this.net.wake(Date.now() - (this.hid || Date.now())); });
@@ -98,6 +99,7 @@ export class Game {
   home() { const b = this.inside; return !!b && this.world.owners[b.id]?.pid === this.pid; }
   buyHouse(b) { if (this.world.owners[b.id] || !this.pay(b.price)) return; this.emit({ k: 'own', h: b.id, pid: this.pid, name: this.me.name }); this.ui.close(); this.show.moment({ kind: 'win', icon: '🔑', title: b.kind === 'villa' ? tr('DEINE VILLA!') : tr('DEIN HAUS!'), sub: L.districtName(b.x, b.z), lines: [[tr('Miete pro Minute'), this.houseRent(b)], [tr('Häuser im Besitz'), String(this.myHouses().length)]] }); this.save(); }
   sellHouse(b) { if (this.world.owners[b.id]?.pid !== this.pid) return; this.emit({ k: 'own', h: b.id, pid: null, name: '' }); this.earn(L.sellPrice(b.price)); this.save(); }
+  giveHouse(b, pid) { if (this.world.owners[b.id]?.pid !== this.pid || !this.net.players.has(pid)) return; this.emit({ k: 'own', h: b.id, pid, name: this.net.nameOf(pid) }); sfx.cash(); this.ui.toast(tr`Das Haus gehört jetzt ${this.net.nameOf(pid)}`, 'good'); this.save(); }
   improve(key, i) { if ((this.world.levels[key] || 0) !== i || !this.pay(L.PROJECT[i].cost)) return; this.emit({ k: 'level', b: key, l: i + 1 }); this.rep(L.PROJECT[i].rep); this.stat('give', L.PROJECT[i].cost); this.addXp(120 * (i + 1)); sfx.cash(); this.ui.toast(tr`${L.PROJECT[i].name}: Der Block sieht gleich besser aus!`, 'good'); this.save(); }
 
   // --- gemeinsame Weltereignisse ---
@@ -105,7 +107,7 @@ export class Game {
   // Gastgeber entscheidet bei Konflikten: true = verwerfen, Ereignis = Korrektur zurücksenden.
   reject(e, pid) {
     const o = this.world.owners[e.h], b = this.world.builds.get(e.id);
-    if (e.k === 'own') { if (o && o.pid !== pid) return { k: 'own', h: e.h, pid: o.pid, name: o.name }; if (e.pid && e.pid !== pid) return true; }
+    if (e.k === 'own') { if (o && o.pid !== pid) return { k: 'own', h: e.h, pid: o.pid, name: o.name }; if (e.pid && e.pid !== pid && !(o && (e.pid === this.pid || this.net.players.has(e.pid)))) return o ? { k: 'own', h: e.h, pid: o.pid, name: o.name } : true; }
     if (e.k === 'unbuild' && b && b.p.o !== pid) return { k: 'build', p: b.p };
     if (e.k === 'build' && this.world.builds.size >= L.MAX_BUILDS) return { k: 'unbuild', id: e.p.id };
     if (e.k === 'level' && e.l <= (this.world.levels[e.b] || 0)) return true;
@@ -115,14 +117,14 @@ export class Game {
     const w = this.world;
     if (e.k === 'build' && w.builds.size < L.MAX_BUILDS) w.addPiece(e.p);
     if (e.k === 'unbuild') w.removePiece(e.id);
-    if (e.k === 'own') { const b = w.byId[e.h]; if (!b || b.kind === 'shop') return; if (w.owners[e.h]?.pid === this.pid && e.pid && e.pid !== this.pid) { this.me.money += b.price; this.ui.toast(tr`${e.name} war schneller. Geld zurück.`, 'bad'); } w.setOwner(e.h, e.pid ? { pid: e.pid, name: e.name } : null); }
+    if (e.k === 'own') { const b = w.byId[e.h]; if (!b || b.kind === 'shop') return; if (w.owners[e.h]?.pid === this.pid && e.pid && e.pid !== this.pid && from !== this.pid) { this.me.money += b.price; this.ui.toast(tr`${e.name} war schneller. Geld zurück.`, 'bad'); } if (e.pid === this.pid && from && from !== this.pid && w.owners[e.h]?.pid === from) { sfx.cash(); this.show.moment({ kind: 'win', icon: '🎁', title: b.kind === 'villa' ? tr('DEINE VILLA!') : tr('DEIN HAUS!'), sub: tr`Von ${this.net.nameOf(from)}`, lines: [[tr('Miete pro Minute'), this.houseRent(b)], [L.districtName(b.x, b.z), tr('Geschenk')]] }); } w.setOwner(e.h, e.pid ? { pid: e.pid, name: e.name } : null); }
     if (e.k === 'level') w.setLevel(e.b, e.l);
     if (e.k === 'loot') w.takeLoot(e.h, e.i, this.time);
     if (e.k === 'smash') { const S = this.wreck.thing(e.s); if (S) this.wreck.smash(S, L.cleanCells(e.c), { remote: true, from }); }
     if (e.k === 'sos') this.party.sos(e, from); if (e.k === 'free' && e.to === this.pid && from !== this.pid) this.show.free(e.name);
     if (e.k === 'mend') { const S = this.wreck.thing(e.s); if (S) this.wreck.mend(S); }
     if (e.k === 'ping') this.pinged(e, from); if (e.k === 'chat') this.ui.chat(e.name, e.text); if (e.k === 'hit' && from !== this.pid) this.party.hurt(e.dmg, from); if (e.k === 'ko') this.party.showKo(e, from); if (e.k === 'team' && from !== this.pid) this.party.shared(e, from);
-    if (e.k === 'give' && e.to === this.pid && from !== this.pid) { this.me.money += e.amt; sfx.cash(); this.ui.toast(tr`${e.name} schenkt dir ${usd(e.amt)}`, 'good'); }
+    if (e.k === 'deal' && e.to === this.pid && from !== this.pid) this.trade.on(e, from);
   }
   enterWorld(pid, world, taken, broken = {}) { this.save(); if (this.building) this.toggleBuild(); this.pid = pid; this.wreck.reset(); this.world.apply(world); this.wreck.load(broken); for (const k of taken) { const [h, i] = String(k).split(':'); this.world.takeLoot(h, +i, this.time); } }
   exitWorld() { this.pid = this.me.pid; if (this.building) this.toggleBuild(); this.wreck.reset(); this.world.apply(this.home0); }
@@ -239,7 +241,7 @@ export class Game {
 
   // --- Interaktion ---
   scan() {
-    const { pl, world: w } = this, o = []; if (!this.playing) return null; if (this.ride || this.pass) return { text: tr('Aussteigen') }; const cl = this.offerCall(); if (this.car) return this.q.a?.s?.hack ? this.q.prompt() : cl; if (cl) o.push(cl);
+    const { pl, world: w } = this, o = []; if (!this.playing) return null; if (this.ride || this.pass) return { text: tr('Aussteigen') }; const ask = [...this.trade.asks.keys()][0]; if (ask) return { text: tr`Handel mit ${this.trade.name(ask)} annehmen`, fn: () => this.trade.accept(ask) }; const cl = this.offerCall(); if (this.car) return this.q.a?.s?.hack ? this.q.prompt() : cl; if (cl) o.push(cl);
     const add = (p, r, text, fn, pri = 0) => { const d = dist(p.x, p.z, pl.x, pl.z); if (d < r && Math.abs(pl.y - (p.y ?? Math.max(0, L.terrain(p.x, p.z)))) < 3.3) o.push({ d: d + pri, text, fn }); };
     for (const b of w.buildings) {
       if (Math.abs(b.x - pl.x) > 16 || Math.abs(b.z - pl.z) > 16 || b.S.razed) continue; const own = w.owners[b.id], mine = own?.pid === this.pid, isIn = this.inside === b;
@@ -251,7 +253,7 @@ export class Game {
     }
     for (const S of this.wreck.live) if (S.grid && S.v >= 600 && S.lost > .15 && !this.q.a?.s?.demo && Math.abs(S.x - pl.x) < S.w / 2 + 4 && Math.abs(S.z - pl.z) < S.d / 2 + 4) o.push({ d: 3, text: tr`${S.k.name} wieder aufbauen · ${usd(this.wreck.cost(S))}`, fn: () => this.wreck.repair(S) });
     for (const b of w.boards) if (Math.abs(b.x - pl.x) < 5) add(b, 3.6, tr('Viertel-Projekt'), () => this.ui.board(b.key));
-    for (const p of this.net.players.values()) if (p.next?.v) { if (!this.party.is('race')) add(p, 4.6, tr`Bei ${p.name} mitfahren`, () => this.rideWith(p), -1); } else if (p.next && !p.next.r && !this.party.live) add(p, 3, tr`${p.name} 100 $ geben`, () => { if (this.pay(100)) { this.emit({ k: 'give', to: p.pid, amt: 100, name: this.me.name }); this.rep(1); this.ui.toast(tr('Verschenkt'), 'good'); } });
+    for (const p of this.net.players.values()) if (p.next?.v) { if (!this.party.is('race')) add(p, 4.6, tr`Bei ${p.name} mitfahren`, () => this.rideWith(p), -1); } else if (p.next && !p.next.r && !this.party.live) add(p, 3, tr`${p.name}: handeln oder schenken`, () => this.ui.friend(p.pid));
     for (const p of this.actors.peds) if (!p.down) add(p, 2.2, p.c < 3 ? tr('Geld spenden · 50 $') : tr('Ansprechen'), () => { p.talk = 3; if (p.c < 3) this.donate(50); else { this.ui.toast(`„${pick(p.c < 6 ? TALK.mid : TALK.rich)}“`); sfx.click(); } }, .3);
     for (const a of this.actors.animals) if (a.kind !== 'bird') add(a, a.follow ? 1.3 : 1.9, tr('Streicheln'), () => { a.t = 3; a.sp = 0; sfx.pet(); if (!(a.pt > this.time)) { a.pt = this.time + 20; this.stat('pets', 1); this.addXp(4, true); } this.ui.toast({ dog: tr('Wuff! ❤️'), cat: tr('Schnurr … ❤️'), robo: tr('Biep biep! ❤️') }[a.kind]); }, a.follow ? 1.5 : .4);
     const q = this.q.prompt(); if (q) o.push({ d: 1, ...q });

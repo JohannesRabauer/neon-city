@@ -58,6 +58,7 @@ Dazu kommt das gemeinsame Chaos:
 - **Team-Abriss:** Wer ein Gebäude mit einem Freund einreißt, bekommt doppelte XP
 - **Freunde befreien:** Wird jemand verhaftet oder ist K. o., bleiben 14 Sekunden, um ihn rauszuholen
 - **Lieber gegeneinander?** Kronenjagd, Neon-Duell und Wettrennen gibt es auch
+- **Schenken und Tauschen:** Geld, Autos, Beute, Schrott und EMP-Blitze verschenken oder im Handelsfenster tauschen (Handy → Mitspieler → Handeln, oder direkt neben einem Freund). Getauscht wird erst, wenn beide zustimmen. Häuser lassen sich verschenken. Bricht die Verbindung ab, bekommt der Absender alles zurück.
 - **Zusammen unterwegs:** bei Freunden mitfahren, zu ihnen springen, Gesten, Chat, Teambonus für Aufträge in der Nähe
 - **Kämpfe zwischen Spielern** nur im Duell oder wenn beide sie eingeschaltet haben
 - **Geteilt:** Häuser, Bauten, verbesserte Blöcke, Zerstörung, geraubte Beute, Tageszeit und Wetter. Geld, Missionen, Gegner, Verkehr, Tiere und Polizei hat jeder für sich

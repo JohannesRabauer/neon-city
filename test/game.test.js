@@ -55,7 +55,7 @@ test('Viertel verbessern und Weltzustand laden', () => {
 });
 test('Netzwerkdaten werden geprüft', () => {
   assert.equal(L.cleanEvent({ k: 'build', p: { id: 'a', t: '__proto__', x: 0, y: 0, z: 0, r: 0, c: 1, o: 'b' } }), null);
-  assert.equal(L.cleanEvent({ k: 'give', to: 'abc', amt: -5 }), null); assert.equal(L.cleanEvent({ k: 'level', b: '0,0', l: 2 })?.l, 2);
+  assert.equal(L.cleanEvent({ k: 'deal', to: 'abc', id: 'x', a: 'gift', g: { m: -5, s: 0, e: 0, b: [], c: [] } }), null); assert.equal(L.cleanEvent({ k: 'level', b: '0,0', l: 2 })?.l, 2);
   assert.equal(L.cleanName('<b>Max</b>'), 'bMax/b');
   assert.deepEqual(L.cleanPlayer(L.cleanPlayer({ money: -5, bag: [9, 1] })).bag, [1]);
 });

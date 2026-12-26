@@ -134,6 +134,7 @@ export const PIECES = {
   fence: { name: tr('Zaun'), icon: '🚧', cost: 8, w: 4, d: 0.3, h: 1.1 },
   statue:{ name: 'Statue', icon: '🗿', cost: 200, w: 1.4, d: 1.4, h: 3.4 },
 };
+export const MAX_CARS = 20;
 export const bagSize = s => (s.items.bag ? 15 : 6) + (s.skills?.thief || 0) * 2;
 export const lootValue = bag => bag.reduce((s, i) => s + LOOT[i].value, 0);
 export const housePrice = b => (b.kind === 'villa' ? 9000 + (b.n % 5) * 1500 : 600 + (b.n % 6) * 80);
@@ -153,7 +154,7 @@ export function title(rep) {
 export const newWorldState = () => ({ builds: [], owners: {}, levels: {} });
 export const newPlayer = () => ({
   pid: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), name: 'Spieler', money: 250, rep: 0,
-  bag: [], items: {}, cars: [], pet: null, shirt: 0x00b8d9, x: START.x, z: START.z,
+  bag: [], items: {}, cars: [], esc: [], done: [], pet: null, shirt: 0x00b8d9, x: START.x, z: START.z,
   btn: 1, xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, chips: [], fish: {}, hi: {}, goals: [], seen: [], scrap: 0, ins: 0, tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, daily: '',
 });
 
@@ -165,6 +166,17 @@ const house = v => typeof v === 'string' && /^h\d{1,3}$/.test(v), block = v => t
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const cleanName = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || NONAME[lang === 'en' ? 1 : 0];
 export const NONAME = ['Spieler', 'Player'];
+export const cleanCar = c => ({ type: c.type, color: c.color, turbo: !!c.turbo, ram: int(c.ram, 1, 3) ? c.ram : 0, hp: num(c.hp, 100) ? Math.max(0, c.hp) : 100 });
+const okCar = c => c && has(VEHICLES, c.type) && int(c.color, 0, 0xffffff);
+// Ware beim Schenken und Tauschen: Geld, Schrott, EMP-Blitze, Beute und Autos
+export const cleanGoods = o => (o && int(o.m, 0, 1e9) && int(o.s, 0, 1e6) && int(o.e, 0, 99) && Array.isArray(o.b) && o.b.length <= 25 && o.b.every(i => int(i, 0, 4)) && Array.isArray(o.c) && o.c.length <= MAX_CARS && o.c.every(c => okCar(c) && VEHICLES[c.type].price > 0)
+  ? { m: o.m, s: o.s, e: o.e, b: [...o.b], c: o.c.map(cleanCar) } : null);
+function cleanDeal(e) {
+  if (!id(e.to) || !id(e.id)) return null; const o = { k: 'deal', to: e.to, id: e.id, a: e.a }, g = cleanGoods(e.g);
+  if (['ask', 'yes', 'got', 'back', 'done'].includes(e.a)) return o; if (e.a === 'no') return ['busy', 'no', 'full', 'end'].includes(e.w) ? { ...o, w: e.w } : null;
+  if (e.a === 'gift') return g && { ...o, g }; if (e.a === 'offer') return g && int(e.n, 1, 1e6) ? { ...o, n: e.n, g } : null;
+  return ['ok', 'go'].includes(e.a) && int(e.n, 0, 1e6) && int(e.m, 0, 1e6) ? { ...o, n: e.n, m: e.m, ...(e.a === 'ok' ? { on: !!e.on } : {}) } : null;
+}
 export const cleanPiece = p => (p && id(p.id) && has(PIECES, p.t) && num(p.x) && num(p.z) && isLand(p.x, p.z) && num(p.y, 60) && p.y >= 0
   && int(p.r, 0, 3) && int(p.c, 0, 0xffffff) && id(p.o))
   ? { id: p.id, t: p.t, x: p.x, y: p.y, z: p.z, r: p.r, c: p.c, o: p.o } : null;
@@ -186,7 +198,7 @@ export function cleanEvent(e) {
     case 'smash': { const c = Array.isArray(e.c) ? e.c.slice(0, 8000).filter(i => int(i, 0, MAXC)) : []; return thing(e.s) && cleanCells(c).length ? { k: 'smash', s: e.s, c } : null; }
     case 'mend': return thing(e.s) ? { k: 'mend', s: e.s } : null;
     case 'chat': { const text = String(e.text ?? '').slice(0, 120).trim(); return text ? { k: 'chat', name: cleanName(e.name), text } : null; }
-    case 'give': return id(e.to) && int(e.amt, 1, 1000) ? { k: 'give', to: e.to, amt: e.amt, name: cleanName(e.name) } : null;
+    case 'deal': return cleanDeal(e);
     case 'party': return ['start', 'join', 'leave'].includes(e.a) && (e.a !== 'start' || has(MODES, e.m)) ? { k: 'party', a: e.a, ...(e.a === 'start' ? { m: e.m, o: has(D.RACES, e.o) && D.RACES[e.o].kind === 'car' ? e.o : null } : {}) } : null;
     case 'pts': return int(e.n, 0, 1e8) ? { k: 'pts', n: e.n } : null;
     case 'work': return int(e.i, 0, 23) && int(e.n, 1, 20000) ? { k: 'work', i: e.i, n: e.n } : null;
@@ -235,10 +247,10 @@ export function cleanPlayer(p) {
   d.name = cleanName(p.name);
   if (num(p.money, 1e12)) d.money = Math.max(0, Math.floor(p.money));
   if (num(p.rep, 1e9)) d.rep = p.rep;
-  if (Array.isArray(p.bag)) d.bag = p.bag.filter(i => int(i, 0, 4)).slice(0, 15);
+  if (Array.isArray(p.bag)) d.bag = p.bag.filter(i => int(i, 0, 4)).slice(0, 25);
   for (const k of Object.keys(ITEMS)) if (int(p.items?.[k], 1, 99)) d.items[k] = p.items[k];
-  if (Array.isArray(p.cars)) d.cars = p.cars.filter(c => c && has(VEHICLES, c.type) && int(c.color, 0, 0xffffff)).slice(0, 20)
-    .map(c => ({ type: c.type, color: c.color, turbo: !!c.turbo, ram: int(c.ram, 1, 3) ? c.ram : 0, hp: num(c.hp, 100) ? Math.max(0, c.hp) : 100 }));
+  if (Array.isArray(p.cars)) d.cars = p.cars.filter(okCar).slice(0, MAX_CARS).map(cleanCar);
+  if (Array.isArray(p.esc)) d.esc = p.esc.map(x => x && id(x.id) && id(x.to) && { id: x.id, to: x.to, give: cleanGoods(x.give) }).filter(x => x && x.give).slice(0, 50); if (Array.isArray(p.done)) d.done = p.done.filter(id).slice(-40);
   if (['dog', 'cat', 'robo'].includes(p.pet)) d.pet = p.pet;
   if (int(p.shirt, 0, 0xffffff)) d.shirt = p.shirt;
   if (num(p.x) && num(p.z) && isLand(p.x, p.z)) { d.x = p.x; d.z = p.z; }

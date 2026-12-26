@@ -5,9 +5,9 @@ import { tr, incoming } from './i18n.js';
 import { cleanEvent, cleanWorld, cleanBroken, cleanName, cleanRound, cleanTeam, NONAME, MAX_PLAYERS } from './logic.js';
 import { encode, decode, newer } from './wire.js';
 
-const PREFIX = 'neoncity4000-v5-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', TICK = 66, LOST = 10000, GONE = 20000, FAR = 160;
+const PREFIX = 'neoncity4000-v6-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', TICK = 66, LOST = 10000, GONE = 20000, FAR = 160;
 const okId = v => typeof v === 'string' && /^[\w-]{1,24}$/.test(v), sleep = ms => new Promise(r => setTimeout(r, ms));
-const HOSTONLY = new Set(['party', 'pts', 'grab', 'hav', 'work']), DIRECT = new Set(['hit', 'give', 'free']);
+const HOSTONLY = new Set(['party', 'pts', 'grab', 'hav', 'work']), DIRECT = new Set(['hit', 'deal', 'free']);
 export const cleanCode = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), n => ABC[n % ABC.length]).join('');
 
@@ -46,6 +46,7 @@ export class Net {
     this.peer?.destroy(); this.peer = peer; this.hostConn = null; this.role = 'host'; this.code = code; this.clearPlayers(); this.conns.clear(); this.queue = [];
     this.hostPid = this.g.pid; this.slot = 0; this.slots = new Map([[0, this.g.pid]]); peer.on('connection', c => this.accept(c)); this.beat();
   }
+  nameOf(pid) { return pid === this.g.pid ? this.g.me.name : this.players.get(pid)?.name || '?'; }
   freeSlot() { let s = 1; while (this.slots.has(s)) s++; return s; }
   accept(c) {
     const info = { pid: null, seen: Date.now(), n: 0, w: 0, last: null, sent: new Map() };
@@ -55,7 +56,7 @@ export class Net {
       if (m.t === 'hello' && !info.pid) this.hello(c, info, m);
       else if (!info.pid) return;
       else if (m.t === 'b') this.fromClient(c, info, m.b);
-      else if (m.t === 'e') { const e = cleanEvent(m.e); if (!e) return; if ('name' in e) e.name = info.name; if (e.k === 'build') e.p.o = info.pid; const no = this.g.reject(e, info.pid); if (no) { if (no !== true) c.send({ t: 'e', e: no }); return; } this.route(e, info.pid, c); }
+      else if (m.t === 'e') { const e = cleanEvent(m.e); if (!e) return; if ('name' in e) e.name = e.k === 'own' && e.pid && e.pid !== info.pid ? this.nameOf(e.pid) : info.name; if (e.k === 'build') e.p.o = info.pid; const no = this.g.reject(e, info.pid); if (no) { if (no !== true) c.send({ t: 'e', e: no }); return; } this.route(e, info.pid, c); }
       else if (m.t === 'bye') info.bye();
     });
     const bye = () => { if (this.conns.delete(c) && this.role === 'host') { this.slots.delete(info.slot); this.drop(info.pid); this.cast({ t: 'left', pid: info.pid }); } c.close(); };
@@ -153,7 +154,7 @@ export class Net {
   beat() {
     this.stop?.(); let n = 0, last = performance.now(); const same = (a, b) => a && a.byteLength === b.byteLength && new Uint8Array(a).every((v, i) => i < 2 || v === new Uint8Array(b)[i]); let mine = null;
     const off = ticker(() => {
-      n++; const now = performance.now(), dt = Math.min(1, (now - last) / 1000); last = now;
+      n++; if (this.role !== 'moving') this.g.trade.tick(); const now = performance.now(), dt = Math.min(1, (now - last) / 1000); last = now;
       if (this.role === 'host') {
         this.g.party.hostTick(dt); this.seq++; const all = [[0, this.g.netState(), this.g.pid]]; for (const [pid, q] of this.players) if (q.next) all.push([q.slot, q.next, pid]);
         for (const [c, i] of this.conns) {
@@ -170,7 +171,7 @@ export class Net {
   // Seite wird geschlossen: sofort trennen, ohne die anderen einzeln abzumelden. So kann der Nächste gleich übernehmen.
   quit() { this.role = null; this.stop?.(); this.peer?.destroy(); }
   leave() {
-    this.token++; const was = this.guest, peer = this.peer; if (this.role === 'client' && this.hostConn?.open) this.hostConn.send({ t: 'bye' }); this.role = null; this.code = null; this.guest = false; this.queue = []; this.stop?.(); this.clearPlayers(); this.conns.clear(); this.slots.clear(); this.banned.clear();
+    this.g.trade.leave(); this.token++; const was = this.guest, peer = this.peer; if (this.role === 'client' && this.hostConn?.open) this.hostConn.send({ t: 'bye' }); this.role = null; this.code = null; this.guest = false; this.queue = []; this.stop?.(); this.clearPlayers(); this.conns.clear(); this.slots.clear(); this.banned.clear();
     this.peer = this.hostConn = null; if (peer) setTimeout(() => peer.destroy(), 150); this.g.party.set(null); this.g.party.setTeam({ l: 1, s: 0, by: {} }, true); if (was) this.g.exitWorld();
   }
 }
