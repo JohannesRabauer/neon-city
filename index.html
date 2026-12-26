@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="description" content="NEON CITY – freies 3D-Open-World-Spiel im Jahr 4000. Direkt im Browser, am PC und Handy, allein oder zu fünft.">
+  <meta name="description" content="NEON CITY – freies 3D-Open-World-Spiel im Jahr 4000. Direkt im Browser, am PC und Handy, allein oder mit bis zu 20 Freunden.">
   <meta name="theme-color" content="#7de3ff">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,12 +18,14 @@
     <div id="stats">
       <div id="money">0 $</div><div id="xp"><b id="lvl">1</b><span><i></i></span></div><div id="hp"><span><i></i></span></div><div id="stars" aria-label="Fahndung"></div>
       <div id="info"></div>
+      <div id="chat"></div>
     </div>
     <div id="goal" hidden><span></span><button id="goalx" aria-label="Auftrag abbrechen">✕</button></div>
     <div id="topright">
       <canvas id="mini" width="170" height="170" aria-label="Karte öffnen"></canvas>
       <div id="place"></div>
-      <div id="topbtns"><button data-act="phone" title="Handy (P)">📱</button><button data-act="build" title="Bauen (B)">🔨</button><button data-act="radio" title="Radio (N)">📻</button><button data-act="emp" id="empbtn" title="EMP (Q)" hidden>⚡</button></div>
+      <div id="topbtns"><button data-act="phone" title="Handy (P)">📱</button><button data-act="build" title="Bauen (B)">🔨</button><button data-act="radio" title="Radio (N)">📻</button><button data-act="chat" id="chatbtn" title="Chat (Enter)" hidden>💬</button><button data-act="emp" id="empbtn" title="EMP (Q)" hidden>⚡</button></div>
+      <div id="party" hidden><b></b><div></div><button data-act="party"></button></div>
     </div>
     <div id="speed" hidden><span></span><div id="nitro"><i></i></div></div>
     <button id="weapon" data-act="weapon" title="Waffe wechseln (V)"></button>
@@ -33,7 +35,7 @@
     <div id="prompts"><button id="p-use" data-act="use" hidden></button><button id="p-car" data-act="car" hidden></button></div>
     <div id="buildbar" hidden><div id="pieces"></div><div id="buildbtns">
       <button data-act="place">✅ Setzen <kbd>E</kbd></button><button data-act="rotate">🔄 Drehen <kbd>R</kbd></button><button data-act="color">🎨 Farbe <kbd>C</kbd></button><button data-act="remove">🗑️ Weg <kbd>X</kbd></button><button data-act="build">Fertig <kbd>B</kbd></button></div></div>
-    <div id="chat"></div>
+    <input id="say2" maxlength="120" placeholder="Nachricht an alle …" aria-label="Nachricht an alle" autocomplete="off" hidden>
     <div id="stick"><i></i></div>
     <div id="touchbtns"><button data-hold="down" id="t-down" hidden>⬇</button><button data-hold="jump" id="t-jump">⬆</button><button data-hold="nitro" id="t-nitro" hidden>🔥</button><button data-hold="fire" id="t-fire">💥</button></div>
   </div>
@@ -47,7 +49,7 @@
     <button id="play" class="big">Spielen</button>
     <div class="row"><button id="hostbtn">Raum eröffnen</button><input id="code" maxlength="6" placeholder="CODE" aria-label="Raum-Code" autocomplete="off" autocapitalize="characters"><button id="joinbtn">Beitreten</button></div>
     <p id="msg" role="status"></p>
-    <p class="keys"><span class="pc">PC: <kbd>WASD</kbd> laufen/fahren · Maus umsehen · Klick schießen · <kbd>Shift</kbd> rennen/Nitro · <kbd>Leertaste</kbd> springen/driften · <kbd>E</kbd> benutzen · <kbd>F</kbd> Fahrzeug · <kbd>V</kbd> Waffe · <kbd>B</kbd> bauen · <kbd>P</kbd> Handy · <kbd>M</kbd> Karte</span><span class="mob">Handy: links laufen, rechts umsehen, Knöpfe antippen</span></p>
+    <p class="keys"><span class="pc">PC: <kbd>WASD</kbd> laufen/fahren · Maus umsehen · Klick schießen · <kbd>Shift</kbd> rennen/Nitro · <kbd>Leertaste</kbd> springen/driften · <kbd>E</kbd> benutzen · <kbd>F</kbd> Fahrzeug · <kbd>V</kbd> Waffe · <kbd>B</kbd> bauen · <kbd>P</kbd> Handy · <kbd>M</kbd> Karte · <kbd>Enter</kbd> Chat · <kbd>T</kbd> bei Runde mitmachen · <kbd>7</kbd>–<kbd>0</kbd> Gesten</span><span class="mob">Handy: links laufen, rechts umsehen, Knöpfe antippen</span></p>
   </div></div>
   <noscript>NEON CITY braucht JavaScript.</noscript>
   <script type="module" src="/src/main.js"></script>

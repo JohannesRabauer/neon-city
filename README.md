@@ -1,6 +1,6 @@
 # NEON CITY
 
-Freies 3D-Open-World-Spiel im Jahr 4000. Läuft direkt im Browser, am PC und am Handy, allein oder mit bis zu fünf Spielern.
+Freies 3D-Open-World-Spiel im Jahr 4000. Läuft direkt im Browser, am PC und am Handy, allein oder mit bis zu 20 Spielern.
 
 **Spielen: https://johannesrabauer.github.io/neon-city/**
 
@@ -41,9 +41,16 @@ Ruckelt es, hilft unter Handy → Hilfe → Grafik eine niedrigere Stufe.
 
 ## Mehrspieler
 
-Ein Spieler eröffnet einen Raum und gibt den Code weiter. Häuser, Bauten, verbesserte Blöcke, Zerstörung und geraubte Beute gelten für alle im Raum. Geld, Missionen, Rennen, Gegner, Verkehr, Tiere und Polizei hat jeder Spieler für sich.
+Ein Spieler eröffnet einen Raum und verschickt den Link (oder den fünfstelligen Code). Bis zu 20 Spieler passen in eine Stadt.
 
-Die Spieler sind per WebRTC direkt verbunden und können dabei gegenseitig ihre IP-Adresse sehen. Zum Verbindungsaufbau dient der öffentliche Server von [PeerJS](https://peerjs.com). In manchen Firmen- oder Mobilfunknetzen klappt die direkte Verbindung nicht.
+- **Gemeinsame Runden:** Kronenjagd, Neon-Duell, Abriss-Party und Wettrennen. Wer eine startet, lädt alle ein, Mitmachen ist freiwillig
+- **Zusammen unterwegs:** bei Freunden mitfahren, zu ihnen springen, Gesten, Chat, Teambonus für Aufträge in der Nähe
+- **Kämpfe zwischen Spielern** nur im Duell oder wenn beide sie eingeschaltet haben
+- **Geteilt:** Häuser, Bauten, verbesserte Blöcke, Zerstörung, geraubte Beute, Tageszeit und Wetter. Geld, Missionen, Gegner, Verkehr, Tiere und Polizei hat jeder für sich
+
+Es gibt keinen Spielserver und keine Kosten. Die Geräte verbinden sich per WebRTC direkt mit dem Gastgeber, der die Daten verteilt. Bei 16 Spielern braucht er etwa 0,5 Mbit/s Upload. Geht er, übernimmt automatisch ein anderer Spieler den Raum unter demselben Code. Wer kurz die Verbindung verliert, kommt von selbst zurück.
+
+Der Gastgeber und die Mitspieler können ihre IP-Adressen gegenseitig sehen. Zum Verbindungsaufbau dient der kostenlose öffentliche Server von [PeerJS](https://peerjs.com). In manchen Firmen- oder Mobilfunknetzen klappt die direkte Verbindung nicht.
 
 Der Spielstand liegt nur im Browser des Spielers.
 
@@ -71,4 +78,5 @@ Technik: [Three.js](https://threejs.org), PeerJS und Vite. Jeder Push auf `main`
 | `src/minigames.js`, `src/music.js` | Minispiele und Radio |
 | `src/actors.js` | Fahrzeuge, Passanten, Tiere, Polizei |
 | `src/game.js` | Spielablauf, Interaktion, Bauen |
-| `src/net.js` | Mehrspieler |
+| `src/net.js`, `src/wire.js` | Verbindungen, Umzug des Raums, kompakte Datenpakete |
+| `src/party.js` | Gemeinsame Runden und Kämpfe zwischen Spielern |

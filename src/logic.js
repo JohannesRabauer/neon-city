@@ -1,7 +1,7 @@
 // Reine Spielregeln und Stadtplan - ohne Grafik, damit alles testbar bleibt.
 import * as D from './data.js';
 export const P = 50, ROAD = 12, BLOCK = 38, COLS = 9, ROWS = 5;
-export const WORLD = { x0: -330, x1: 330, z0: -215, z1: 470 }, START = { x: 0, z: 136 }, MAX_PLAYERS = 5, MAX_BUILDS = 300;
+export const WORLD = { x0: -330, x1: 330, z0: -215, z1: 470 }, START = { x: 0, z: 136 }, MAX_PLAYERS = 20, MAX_BUILDS = 500;
 export const blockX = c => (c - 4) * P, blockZ = r => (r - 2) * P;
 export const roadX = i => (i - 4.5) * P, roadZ = j => (j - 2.5) * P;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -145,15 +145,26 @@ export function cleanEvent(e) {
     case 'mend': return thing(e.s) ? { k: 'mend', s: e.s } : null;
     case 'chat': { const text = String(e.text ?? '').slice(0, 120).trim(); return text ? { k: 'chat', name: cleanName(e.name), text } : null; }
     case 'give': return id(e.to) && int(e.amt, 1, 1000) ? { k: 'give', to: e.to, amt: e.amt, name: cleanName(e.name) } : null;
+    case 'party': return ['start', 'join', 'leave'].includes(e.a) && (e.a !== 'start' || has(MODES, e.m)) ? { k: 'party', a: e.a, ...(e.a === 'start' ? { m: e.m, o: has(D.RACES, e.o) && D.RACES[e.o].kind === 'car' ? e.o : null } : {}) } : null;
+    case 'pts': return int(e.n, 0, 1e8) ? { k: 'pts', n: e.n } : null;
+    case 'grab': return { k: 'grab' };
+    case 'hit': return id(e.to) && int(e.dmg, 1, 100) ? { k: 'hit', to: e.to, dmg: e.dmg } : null;
+    case 'ko': return id(e.by) ? { k: 'ko', by: e.by } : null;
+    case 'team': return int(e.amt, 0, 5000) && int(e.xp, 0, 5000) ? { k: 'team', amt: e.amt, xp: e.xp } : null;
     default: return null;
   }
 }
-export function cleanState(s) {
-  if (!s || !num(s.x) || !num(s.y) || !num(s.z) || !num(s.h)) return null;
-  return {
-    x: s.x, y: s.y, z: s.z, h: s.h, w: int(s.w, 0, 5) ? s.w : 0, c: int(s.c, 0, 0xffffff) ? s.c : 0x00b8d9,
-    v: has(VEHICLES, s.v) ? s.v : null, vc: int(s.vc, 0, 0xffffff) ? s.vc : 0xffffff, k: has(D.HATS, s.k) ? s.k : 'none',
-  };
+// Gemeinsame Runden im Mehrspieler
+export const MODES = {
+  crown: { name: 'Kronenjagd', icon: '👑', dur: 180, how: 'Schnapp dir die Krone und behalte sie. Berühren klaut sie!' },
+  duel:  { name: 'Neon-Duell', icon: '⚔️', dur: 180, how: 'Jeder gegen jeden. Die meisten K. o. gewinnen.' },
+  smash: { name: 'Abriss-Party', icon: '🧨', dur: 120, how: 'Wer richtet den größten Schaden an? Ohne Polizei!' },
+  race:  { name: 'Wettrennen', icon: '🏁', dur: 300, how: 'Gleiches Auto für alle. Wer zuerst im Ziel ist, gewinnt.' },
+};
+export function cleanRound(r) {
+  if (!r || typeof r !== 'object' || !has(MODES, r.m) || !['wait', 'run', 'end'].includes(r.ph) || !num(r.left, 1000) || !Array.isArray(r.js) || !Array.isArray(r.at) || !num(r.at[0]) || !num(r.at[1])) return null;
+  const sc = {}; for (const [p, n] of Object.entries(r.sc || {}).slice(0, 64)) if (id(p) && num(n, 1e8)) sc[p] = n;
+  return { m: r.m, o: has(D.RACES, r.o) ? r.o : null, by: id(r.by) ? r.by : '', ph: r.ph, left: r.left, js: r.js.filter(id).slice(0, 64), sc, hold: id(r.hold) ? r.hold : null, prot: num(r.prot, 10) ? r.prot : 0, at: [r.at[0], r.at[1]] };
 }
 export function cleanWorld(w) {
   const out = newWorldState();

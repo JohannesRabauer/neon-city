@@ -39,7 +39,7 @@ kbd{font:700 .75em system-ui;background:var(--ink);color:#fff;border-radius:4px;
 #pieces .on{background:var(--ink);color:#fff}
 #buildbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}#buildbtns button{padding:9px 11px;font-size:14px}
 .building #prompts{bottom:calc(160px + var(--b))}
-#chat{position:absolute;left:calc(14px + var(--l));top:calc(120px + var(--t));width:min(300px,40vw);font-size:13px;font-weight:700;color:#fff;text-shadow:0 0 3px var(--ink),0 1px 3px var(--ink)}
+#chat{margin-top:8px;width:min(300px,40vw);font-size:13px;font-weight:700;color:#fff;text-shadow:0 0 3px var(--ink),0 1px 3px var(--ink)}
 #stick,#touchbtns{display:none}
 .touch #stick{display:block;position:absolute;left:calc(24px + var(--l));bottom:calc(28px + var(--b));width:120px;height:120px;border-radius:50%;background:#ffffff4d;border:3px solid #ffffffb3}
 #stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#fffffff0}
@@ -102,3 +102,16 @@ h1{font-size:clamp(40px,11vw,64px);line-height:.95;font-weight:900;letter-spacin
 #info{white-space:nowrap}
 @media (max-width:620px){#info{max-width:none;white-space:normal}#banner{top:44%}}
 @media (max-height:480px){#panel .box{padding:10px 14px}#panel header{margin-bottom:6px}#panel nav{flex-wrap:nowrap;overflow-x:auto;touch-action:pan-x;margin-bottom:8px;padding-bottom:3px}#panel nav button{flex:none}}
+/* Mehrspieler: Rundenstand, Chat, Gesten */
+#topbtns{flex-wrap:wrap}
+#party{margin-top:8px;text-align:left;background:#1a0a50e0;border:2px solid var(--pink);border-radius:10px;color:#fff;padding:7px 9px;font-size:13px;line-height:1.5}#party[hidden]{display:none}
+#party>b{display:block;color:#ffd84d;font-size:13px;line-height:1.3;margin-bottom:3px}#party div div{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}#party div div:only-child,#party div div:last-child{overflow:hidden;text-overflow:ellipsis}#party i{font-style:normal;font-weight:700}#party .me{color:#19f0ff;font-weight:700}
+#party button{width:100%;margin-top:6px;padding:8px;background:#19f0ff;color:#0b1a3a}#party button.out{background:#ffffff26;color:#fff}
+#chat div{overflow-wrap:anywhere;margin-bottom:2px}
+#say2{position:absolute;left:calc(14px + var(--l));bottom:calc(24px + var(--b));width:min(420px,70vw);pointer-events:auto;z-index:2}.touch #say2{bottom:auto;top:calc(50% - 60px);left:50%;transform:translateX(-50%);width:86vw}
+.emotes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.emotes button{background:#ffffff1f;color:#fff;padding:10px 4px;font-size:14px}
+.item button+button{min-width:0;background:#ffffff26;color:#fff}
+.row .hot{background:var(--pink);color:#2b0218;box-shadow:0 0 18px var(--pink)}
+@media (max-width:620px){#chat{position:fixed;left:calc(14px + var(--l));bottom:calc(250px + var(--b));width:62vw;margin:0}#party{font-size:11px;padding:5px 6px}#party>b{font-size:11px}.emotes{grid-template-columns:1fr 1fr}#topbtns button{width:48px}}
+@media (max-height:480px){#party{position:fixed;right:calc(126px + var(--r));top:calc(10px + var(--t));width:150px;margin:0;font-size:11px;padding:4px 7px;line-height:1.35}#party button{padding:5px;margin-top:3px}#chat{font-size:12px}}
+#party div div:not(:has(i)){white-space:normal;display:block}

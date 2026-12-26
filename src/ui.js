@@ -1,4 +1,4 @@
-import { ITEMS, LOOT, PIECES, VEHICLES, PROJECT, LAND, COLS, ROWS, BLOCK, blockX, blockZ, bagSize, lootValue, title, sellPrice, districtName, dist } from './logic.js';
+import { ITEMS, LOOT, PIECES, VEHICLES, PROJECT, LAND, COLS, ROWS, BLOCK, blockX, blockZ, bagSize, MAX_PLAYERS, MODES, lootValue, title, sellPrice, districtName, dist } from './logic.js';
 import * as D from './data.js';
 import { STATIONS } from './music.js';
 import { playGame } from './minigames.js';
@@ -14,10 +14,10 @@ export class UI {
   constructor(g) {
     this.g = g; this.mini = $('mini').getContext('2d'); this.open = null;
     $('close').onclick = () => this.close(); $('panel').addEventListener('pointerdown', e => { if (e.target === $('panel')) this.close(); });
-    $('mini').onclick = () => g.act('map'); $('goalx').onclick = () => g.q.abort();
+    const c2 = $('say2'); c2.onkeydown = e => { if (e.key === 'Enter') { g.say(c2.value); c2.blur(); } else if (e.key === 'Escape') c2.blur(); e.stopPropagation(); }; c2.onblur = () => { c2.hidden = true; }; $('mini').onclick = () => g.act('map'); $('goalx').onclick = () => g.q.abort();
   }
   toast(text, cls = '') { const t = el('div', { textContent: text, className: cls }), box = $('toasts'); box.append(t); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => t.remove(), 3600); }
-  chat(name, text) { const c = $('chat'), d = el('div', { textContent: `${name}: ${text}` }); c.append(d); while (c.children.length > 5) c.firstChild.remove(); setTimeout(() => d.remove(), 14000); }
+  chat(name, text) { const c = $('chat'), d = el('div', { textContent: `${name}: ${text}` }); c.append(d); while (c.children.length > 5) c.firstChild.remove(); setTimeout(() => d.remove(), 14000); if (this.g.input && document.hidden === false) sfx.click(); }
   banner(a, b, cls = '') { const e = $('banner'); e.className = ''; void e.offsetWidth; e.firstElementChild.textContent = a; e.lastElementChild.textContent = b; e.className = 'on ' + cls; }
   say(who, text) { const c = D.CONTACTS[who], e = $('say'); e.hidden = false; e.firstElementChild.textContent = c ? `${c.icon} ${c.name}` : who; e.lastElementChild.textContent = text; this.sayT = Math.max(4, text.length * .07); }
   combo(text) { const e = $('combo'); e.textContent = text; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
@@ -80,17 +80,25 @@ export class UI {
     this.menu('Handy', views[tab], tabs, tab);
   }
   mpRows() {
-    const g = this.g, n = g.net, run = async (f, ok) => { this.busy = true; this.render(); try { await f(); this.toast(ok, 'good'); } catch (e) { this.toast(e.message || 'Verbindung fehlgeschlagen.', 'bad'); } this.busy = false; this.render(); };
+    const g = this.g, n = g.net, P = g.party, r = P.r, run = async (f, ok) => { this.busy = true; this.render(); try { await f(); this.toast(ok, 'good'); } catch (e) { this.toast(e.message || 'Verbindung fehlgeschlagen.', 'bad'); } this.busy = false; this.render(); };
     if (this.busy) return [{ note: 'Verbinde …' }];
     if (!n.on) {
       const code = el('input', { maxLength: 6, placeholder: 'CODE', style: 'text-transform:uppercase;width:120px' }); code.setAttribute('aria-label', 'Raum-Code');
-      return [{ note: 'Bis zu fünf Spieler in einer Stadt. Häuser, Bauten und verbesserte Viertel teilt ihr euch; Geld, Verkehr und Polizei hat jeder für sich.' }, { t: 'Raum eröffnen', d: 'Du bekommst einen Code für deine Freunde', b: 'Eröffnen', fn: () => run(() => n.host(), 'Raum ist offen') },
-        { node: el('div', { className: 'item' }, el('div', {}, el('b', { textContent: 'Raum beitreten' }), code), el('button', { textContent: 'Beitreten', onclick: () => run(() => n.join(code.value.trim().toUpperCase()), 'Verbunden') })) }];
+      return [{ note: `Bis zu ${MAX_PLAYERS} Spieler in einer Stadt, direkt von Gerät zu Gerät und kostenlos. Häuser, Bauten und Zerstörung teilt ihr euch. Geld, Aufträge, Verkehr und Polizei hat jeder für sich.` }, { t: 'Raum eröffnen', d: 'Du bekommst einen Link für deine Freunde', b: 'Eröffnen', fn: () => run(() => n.host(), 'Raum ist offen') },
+        { node: el('div', { className: 'item' }, el('div', {}, el('b', { textContent: 'Raum beitreten' }), code), el('button', { textContent: 'Beitreten', onclick: () => run(() => n.join(code.value), 'Verbunden') })) }];
     }
-    const chat = el('input', { maxLength: 120, placeholder: 'Nachricht …', style: 'width:100%', onkeydown: e => { if (e.key === 'Enter') send(); } }), send = () => { g.say(chat.value); chat.value = ''; };
-    return [{ node: el('div', { className: 'code', textContent: n.code }) }, { t: `${n.players.size + 1} von 5 Spielern`, d: [g.me.name, ...[...n.players.values()].map(p => p.name)].join(', ') },
-      { node: el('div', { className: 'item' }, el('div', {}, chat), el('button', { textContent: 'Senden', onclick: send })) }, { t: 'Raum verlassen', d: n.role === 'host' ? 'Schließt den Raum für alle' : 'Zurück in deine eigene Stadt', b: 'Verlassen', fn: () => n.leave() }];
+    const head = [{ node: el('div', { className: 'code', textContent: n.code }) }, { t: 'Freunde einladen', d: n.role === 'moving' ? 'Der Raum zieht gerade um …' : 'Link verschicken, antippen, mitspielen', b: 'Link teilen', fn: () => this.invite() }];
+    const rounds = r ? [{ t: `${MODES[r.m].icon} ${MODES[r.m].name}`, d: r.ph === 'wait' ? `Startet gleich · ${r.js.length} dabei` : r.ph === 'run' ? `Läuft · ${r.js.length} dabei` : 'Gleich vorbei', b: r.ph === 'end' || r.ph === 'run' && r.m === 'race' && !P.in ? null : P.in ? 'Aussteigen' : 'Mitmachen', fn: () => { this.close(); P.toggle(); } }]
+      : [{ note: 'Runde starten: Alle im Raum werden eingeladen und haben 20 Sekunden zum Mitmachen.' }, ...['crown', 'duel', 'smash'].map(k => ({ t: `${MODES[k].icon} ${MODES[k].name}`, d: MODES[k].how, b: 'Starten', off: !n.players.size, fn: () => { this.close(); P.start(k); } })), ...['sprint', 'ocean', 'volt'].map(k => ({ t: `🏁 Wettrennen: ${D.RACES[k].name}`, d: 'Gleiches Auto für alle', b: 'Starten', off: !n.players.size, fn: () => { this.close(); P.start('race', k); } }))];
+    const list = [...n.players.values()].sort((p, q) => p.slot - q.slot).map(p => { const s = p.next, btn = (t, fn) => el('button', { textContent: t, onclick: () => { sfx.click(); fn(); this.render(); } }); return { node: el('div', { className: 'item' }, el('div', {}, el('b', { textContent: p.name }), el('small', { textContent: s ? `${districtName(s.x, s.z)} · ${Math.round(dist(s.x, s.z, g.pl.x, g.pl.z))} m${s.v ? ` · ${VEHICLES[s.v].name}` : ''}` : 'kommt gerade an' })), btn('Hin', () => g.jumpTo(p.pid)), n.role === 'host' ? btn('Raus', () => n.kick(p.pid)) : null) }; });
+    return [...head, ...rounds, { note: `${n.count} von ${MAX_PLAYERS} Spielern` }, ...list, { node: el('div', { className: 'emotes' }, ...['👋 Winken', '🕺 Tanzen', '🙌 Jubeln', '🧘 Setzen'].map((t, i) => el('button', { textContent: t, onclick: () => { this.close(); g.act(`e${i + 1}`); } }))) },
+      { t: `Kämpfe mit Mitspielern: ${P.pvp ? 'an' : 'aus'}`, d: 'Klappt nur mit Spielern, die es auch eingeschaltet haben', b: P.pvp ? 'Ausschalten' : 'Einschalten', fn: () => { P.pvp = !P.pvp; } }, { t: 'Raum verlassen', d: 'Der Raum läuft für die anderen weiter', b: 'Verlassen', fn: () => n.leave() }];
   }
+  async invite() {
+    const url = `${location.origin}${location.pathname}?raum=${this.g.net.code}`;
+    try { if (navigator.share && document.body.classList.contains('touch')) { await navigator.share({ title: 'NEON CITY', text: 'Komm in meine Stadt!', url }); return; } await navigator.clipboard.writeText(url); this.toast('Link kopiert', 'good'); } catch (e) { if (e.name !== 'AbortError') this.toast(`Code: ${this.g.net.code}`); }
+  }
+  openChat() { const c = $('say2'); this.g.input.clear(); c.hidden = false; c.value = ''; c.focus(); }
   jobRows(k) { const g = this.g; return Object.entries(D.JOBS).map(([id, j]) => { const n = g.me.stats['job_' + id] || 0, r = D.jobRank(n), ok = g.level.l >= j.lvl; return { t: `${j.icon} ${j.name} · Rang ${r}`, d: ok ? `${j.desc}${r < 10 ? ` · noch ${4 - n % 4} bis Rang ${r + 1}` : ''}` : `Ab Stufe ${j.lvl}`, b: 'Starten', off: !ok || !!g.q.a, fn: () => { this.close(); g.q.job(id, k); } }; }); }
   shop(b) {
     const g = this.g, me = g.me, buy = (cost, fn) => () => { if (g.pay(cost)) { sfx.cash(); fn(); g.save(); } }, near = () => g.shopCar(b), fee = () => g.actors.stars * 150 + g.wreck.cover(Math.round(g.wreck.heat * .3)); if (b.S.lost > .5) { this.toast('Der Laden ist zu kaputt. Bau ihn von außen wieder auf.', 'bad'); return; }
@@ -142,7 +150,7 @@ export class UI {
     for (const [id, c] of Object.entries(D.CONTACTS)) if ((g.me.miss[id] || 0) < D.MISSIONS[id].length && g.level.l >= c.lvl) ic('❗', ...c.at); for (const [id, t] of Object.entries(D.TURFS)) ic(g.me.turfs[id] ? '✅' : '🚩', ...D.PLACES[t.at]); for (const b of Object.values(D.BIZ)) ic(b.icon, b.at[0], b.at[1] + 4); ic('🎣', 94, 268); ic('🎣', -109, 203); if (g.q.ev) ic('⚡', g.q.ev.x, g.q.ev.z);
     const dot = (a, b, c, R = 5) => { x.fillStyle = c; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(X(a), Y(b), big ? R * 1.6 : R, 0, 7); x.fill(); x.stroke(); };
     if (g.actors.stars) for (const u of [...g.actors.units, ...g.actors.cops]) dot(u.x, u.z, '#1a3fd0', 4);
-    for (const p of g.net.players.values()) if (p.next) dot(p.next.x, p.next.z, '#ff8a1f');
+    for (const p of g.net.players.values()) if (p.next) { dot(p.next.x, p.next.z, g.party.r?.hold === p.pid ? '#ffd84d' : g.party.foe(p) ? '#ff2050' : '#ff8a1f', 6); if (big) { x.font = 'bold 20px system-ui'; x.fillStyle = '#fff'; x.strokeStyle = '#141b45'; x.lineWidth = 5; x.strokeText(p.name, X(p.next.x), Y(p.next.z) - 22); x.fillText(p.name, X(p.next.x), Y(p.next.z) - 22); } }
     for (const e of g.fight.list) dot(e.x, e.z, e.cop ? '#2a6bff' : '#ff2050', e.d.boss ? 6 : 3); if (g.q.race) for (const r of g.q.race.rivals) dot(r.x, r.z, '#ffd84d', 4);
     for (const c of g.actors.cars) if (c.own) dot(c.x, c.z, '#37e09a', 4);
     const t = g.target(); if (t) { let a = X(t.x), b = Y(t.z); if (!big) { a = Math.max(10, Math.min(W - 10, a)); b = Math.max(10, Math.min(H - 10, b)); } x.fillStyle = '#ff2050'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.moveTo(a, b - 9); x.lineTo(a + 8, b); x.lineTo(a, b + 9); x.lineTo(a - 8, b); x.closePath(); x.fill(); x.stroke(); }
@@ -157,7 +165,7 @@ export class UI {
     const boss = g.fight.list.find(e => e.d.boss); $('boss').hidden = !boss && !g.q.prey; if (boss) { $('boss').firstElementChild.textContent = 'BOSS'; w('boss', boss.hp / boss.max); } else if (g.q.prey) { $('boss').firstElementChild.textContent = 'FLÜCHTIGER'; w('boss', g.q.prey.life / g.q.prey.maxLife); }
     $('cross').hidden = !!g.car || g.me.weapon === 'bat' || !!g.building || !document.pointerLockElement; const T = g.target(); $('arrow').hidden = !T; if (T) { const a = Math.atan2(T.x - g.pl.x, T.z - g.pl.z) - g.yaw; $('arrow').firstElementChild.style.transform = `rotate(${-a}rad)`; $('arrow').lastElementChild.textContent = `${Math.round(dist(T.x, T.z, g.pl.x, g.pl.z))} m`; }
     $('speed').hidden = !g.car; if (g.car) $('speed').firstElementChild.textContent = `${Math.round(Math.abs(g.car.v) * 4.5)} km/h · ${Math.ceil(g.car.hp)} %`; $('t-nitro').hidden = !g.car; $('weapon').hidden = !!g.building;
-    $('empbtn').hidden = !g.me.items.emp; $('t-down').hidden = !g.car?.spec.fly; $('t-jump').hidden = !!g.car?.spec.boat; $('t-fire').hidden = !!g.building;
+    $('chatbtn').hidden = !g.net.on; $('empbtn').hidden = !g.me.items.emp; $('t-down').hidden = !g.car?.spec.fly; $('t-jump').hidden = !!g.car?.spec.boat; $('t-fire').hidden = !!g.building;
     if ((this.mt = (this.mt || 0) + 1) % 2) this.draw(this.mini, g.pl.x, g.pl.z, 1.05, 85, 85, false);
   }
   prompt(id, key, text) { const b = $(id); b.hidden = !text; if (text && b.dataset.t !== text) { b.dataset.t = text; b.replaceChildren(el('kbd', { textContent: key }), text); } }

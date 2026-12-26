@@ -5,6 +5,7 @@ import * as L from '../src/logic.js';
 import { Colliders } from '../src/physics.js';
 import { World, canBuildAt } from '../src/world.js';
 import * as D from '../src/data.js';
+import { encode, decode, newer } from '../src/wire.js';
 
 const world = new World(new THREE.Scene());
 const free = (p, r = .4) => { const q = { x: p.x, z: p.z }; return !world.col.push(q, r, .5, 1.8); };
@@ -53,7 +54,7 @@ test('Viertel verbessern und Weltzustand laden', () => {
 test('Netzwerkdaten werden geprüft', () => {
   assert.equal(L.cleanEvent({ k: 'build', p: { id: 'a', t: '__proto__', x: 0, y: 0, z: 0, r: 0, c: 1, o: 'b' } }), null);
   assert.equal(L.cleanEvent({ k: 'give', to: 'abc', amt: -5 }), null); assert.equal(L.cleanEvent({ k: 'level', b: '0,0', l: 2 })?.l, 2);
-  assert.equal(L.cleanState({ x: NaN, y: 0, z: 0, h: 0 }), null); assert.equal(L.cleanName('<b>Max</b>'), 'bMax/b');
+  assert.equal(L.cleanName('<b>Max</b>'), 'bMax/b');
   assert.deepEqual(L.cleanPlayer(L.cleanPlayer({ money: -5, bag: [9, 1] })).bag, [1]);
 });
 test('Weg über das Straßenraster erreicht das Ziel', () => {
@@ -88,4 +89,16 @@ test('Stufen, Gegner und Kosten steigen', () => {
 test('alte und beschädigte Spielstände werden übernommen', () => {
   const p = L.cleanPlayer({ name: 'Alt', money: 1234, cars: [{ type: 'city', color: 1 }], xp: 'x', weapons: { nix: 3 }, chips: [1, 1, 99], races: null }); assert.equal(p.money, 1234); assert.equal(p.cars.length, 1); assert.equal(p.xp, 0); assert.equal(p.weapons.nix, undefined); assert.ok(p.weapons.bat); assert.deepEqual(p.chips, [1]);
   const q = L.cleanPlayer({ xp: 500, skills: { hp: 5, nix: 2 }, turfs: { rostn: 1 }, miss: { mira: 3 }, biz: { [Object.keys(D.BIZ)[0]]: 4 } }); assert.deepEqual(q.skills, { hp: 5 }); assert.equal(q.miss.mira, 3); assert.equal(q.turfs.rostn, 1);
+});
+
+test('Spielerzustände überstehen den Weg durchs Netz', () => {
+  const s = { x: -329.5, y: 12.25, z: 469.9, h: -1, v: 'police', vc: 0xff3da5, c: 0x19c8ff, k: 'crown', g: 'boom', w: 5, e: 4, f: 5, hp: 63, r: 20 }, q = decode(encode(70000, [[3, s], [19, { ...s, v: null }]]));
+  assert.equal(q.seq, 70000 & 0xffff); assert.equal(q.list.length, 2); const [slot, d] = q.list[0]; assert.equal(slot, 3); for (const k of ['v', 'vc', 'c', 'k', 'g', 'w', 'e', 'f', 'hp', 'r']) assert.equal(d[k], s[k], k);
+  for (const k of ['x', 'y', 'z']) assert.ok(Math.abs(d[k] - s[k]) < .02); assert.ok(Math.abs(Math.sin(d.h) - Math.sin(s.h)) < .03); assert.equal(q.list[1][1].v, null);
+  assert.equal(encode(1, [[0, s]]).byteLength, 22); assert.equal(decode(new Uint8Array(7)), null); assert.equal(decode('x'), null); const junk = decode(new Uint8Array(22).fill(255)).list[0][1]; assert.equal(junk.v, null); assert.equal(junk.k, 'none'); assert.equal(junk.g, 'bat'); assert.equal(junk.hp, 100);
+  assert.ok(newer(1, null) && newer(2, 65535) && !newer(5, 5) && !newer(65535, 2));
+});
+test('Runden und Kämpfe aus dem Netz werden geprüft', () => {
+  assert.equal(L.cleanEvent({ k: 'hit', to: 'a', dmg: 9999 }), null); assert.equal(L.cleanEvent({ k: 'party', a: 'start', m: '__proto__' }), null); assert.equal(L.cleanEvent({ k: 'party', a: 'start', m: 'race', o: 'coast' }).o, null); assert.equal(L.cleanEvent({ k: 'pts', n: -1 }), null);
+  assert.equal(L.cleanRound({ m: 'crown', ph: 'x' }), null); const r = L.cleanRound({ m: 'crown', ph: 'run', left: 9, js: ['a', '<b>'], sc: { a: 3, b: 'x' }, hold: 'a', at: [0, 15] }); assert.deepEqual(r.js, ['a']); assert.deepEqual(r.sc, { a: 3 }); assert.equal(r.hold, 'a');
 });

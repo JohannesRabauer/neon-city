@@ -64,7 +64,7 @@ export class Wreck {
   account(S, v, cell = 0, at) {
     const g = this.g; if (!S.mine || !(v > 0)) return; const me = g.me, C = this.chain, s = g.q.a?.s; g.stat('smash', 1); g.stat('dmg', Math.round(v)); C.n++; C.sum += v; C.t = 3.2; if (me.stats.smash === 1) g.ui.toast('Alles hier geht kaputt! Schrott bringt Geld im ANKAUF, aber Schaden lockt die Polizei an.');
     const k = s?.rush ? .008 : S.v > 40000 ? .02 : .04, [x, y, z] = at || (S.grid ? cellPos(S, cell) : [S.x, 1, S.z]); this.owe = (this.owe || 0) + v * k; if (this.owe > 6) { const n = clamp(Math.round(this.owe / 40), 1, 5), q = Math.round(this.owe / n); for (let i = 0; i < n; i++) this.drop(x, Math.min(y, 8), z, q); this.owe = 0; }
-    if (s?.rush) { g.q.a.score = (g.q.a.score || 0) + v; return; } if (S.legal) return; if (s?.demo) { this.coll += v; return; }
+    if (s?.rush) { g.q.a.score = (g.q.a.score || 0) + v; return; } if (S.legal || g.party.is('smash')) return; if (s?.demo) { this.coll += v; return; }
     this.heat += v; if (S.kind === 'house') g.rep(-1); const q = WANTED.filter(w => this.heat >= w).length; if (q > g.actors.stars) g.crime(q - g.actors.stars, `Sachbeschädigung! ${usd(Math.round(this.heat))} Schaden`); else if (g.actors.stars) g.actors.lost = 0;
   }
   cover(n) { const l = this.g.me.ins; return Math.round(n * (1 - (l ? INSURE[l - 1][1] / 100 : 0))); }

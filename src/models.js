@@ -119,6 +119,13 @@ export function makeFigure(shirt, pants = 0x27304f, look = 0, police = false) {
     const s = Math.sin(phase) * amp; ll.rotation.x = s; rl.rotation.x = -s; la.rotation.x = -s; ra.rotation.x = s;
   };
   g.userData.air = () => { la.rotation.x = ra.rotation.x = -2.6; ll.rotation.x = .4; rl.rotation.x = -.4; };
+  // 1 winken, 2 tanzen, 3 jubeln, 4 hinsetzen. Rückgabe: Höhenversatz
+  g.userData.emote = (k, t) => {
+    if (k === 1) { ra.rotation.x = -2.7 + Math.sin(t * 9) * .4; la.rotation.x = ll.rotation.x = rl.rotation.x = 0; return 0; }
+    if (k === 2) { const s = Math.sin(t * 8); la.rotation.x = -1.5 + s; ra.rotation.x = -1.5 - s; ll.rotation.x = Math.max(0, s) * -.7; rl.rotation.x = Math.max(0, -s) * -.7; return Math.abs(s) * .16; }
+    if (k === 3) { la.rotation.x = ra.rotation.x = -2.8 + Math.sin(t * 14) * .2; ll.rotation.x = rl.rotation.x = 0; return Math.abs(Math.sin(t * 7)) * .45; }
+    la.rotation.x = ra.rotation.x = -.6; ll.rotation.x = rl.rotation.x = -1.5; return -.58;
+  };
   g.userData.sit = () => { la.rotation.x = ra.rotation.x = -1.1; ll.rotation.x = rl.rotation.x = -1.45; };
   return g;
 }
