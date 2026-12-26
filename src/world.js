@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { COLS, ROWS, P, ROAD, BLOCK, blockX, blockZ, roadX, roadZ, rng, PIECES, housePrice, baseHeight, isLand } from './logic.js';
 import { buildCoast } from './coast.js';
@@ -9,10 +10,10 @@ import { Geo, group, palmInto, dispose, treeInto, makeLoot, makePiece, pieceBoxe
 // Boden und Teppich je Laden
 const FLOOR = { bank: [0xe9dcc3, 0x8c2f4a], workshop: [0x9aa3bd, 0x7c86a5], courier: [0xe3c9a4, 0xd0ac7c], style: [0xf6d3e4, 0xff8fc4], arcade: [0x4a3d8f, 0x7a3dc0], police: [0xc3d0ee, 0x5f82d8], market: [0xe6f2dc, 0xbfe3b0], pets: [0xf3dfba, 0x9ed8f0], clinic: [0xd8f3ec, 0xa5e6d2], guns: [0x8b90ab, 0xc0553c], dealer: [0xd5daf0, 0xff9ccf], pawn: [0xd9c4f2, 0x8a5bd0], club: [0x2b2360, 0], burger: [0xffe3b8, 0xff9d5c] };
 export const SHOPS = {
-  '4,0': ['police', 'POLIZEI', 0x2a6bff, '👮'], '3,1': ['workshop', 'WERKSTATT', 0xff8a1f, '🔧'], '5,1': ['dealer', 'AUTOHAUS', 0xff3da5, '🚗'],
-  '4,1': ['market', 'NOVA MARKT', 0x12c98a, '🛒'], '3,2': ['courier', 'JOB-ZENTRALE', 0xffc400, '📦'], '5,2': ['pawn', 'ANKAUF', 0x9b5cff, '💎'],
-  '3,0': ['bank', 'NOVA BANK', 0xffc400, '🏦'], '5,0': ['guns', 'BLASTER & CO', 0xff5c3a, '🔫'], '5,3': ['club', 'CLUB VEX', 0xff3df2, '🎧'], '3,4': ['arcade', 'SPIELHALLE', 0x19c8ff, '🕹️'], '4,4': ['clinic', 'KLINIK', 0x37e09a, '🏥'], '5,4': ['burger', 'HYPERBURGER', 0xffa21f, '🍔'],
-  '4,3': ['pets', 'TIERHEIM', 0x37c8ff, '🐶'], '3,3': ['style', 'STYLE-SHOP', 0xff5c7a, '👕'],
+  '4,0': ['police', tr('POLIZEI'), 0x2a6bff, '👮'], '3,1': ['workshop', tr('WERKSTATT'), 0xff8a1f, '🔧'], '5,1': ['dealer', tr('AUTOHAUS'), 0xff3da5, '🚗'],
+  '4,1': ['market', tr('NOVA MARKT'), 0x12c98a, '🛒'], '3,2': ['courier', tr('JOB-ZENTRALE'), 0xffc400, '📦'], '5,2': ['pawn', tr('ANKAUF'), 0x9b5cff, '💎'],
+  '3,0': ['bank', 'NOVA BANK', 0xffc400, '🏦'], '5,0': ['guns', 'BLASTER & CO', 0xff5c3a, '🔫'], '5,3': ['club', 'CLUB VEX', 0xff3df2, '🎧'], '3,4': ['arcade', tr('SPIELHALLE'), 0x19c8ff, '🕹️'], '4,4': ['clinic', tr('KLINIK'), 0x37e09a, '🏥'], '5,4': ['burger', 'HYPERBURGER', 0xffa21f, '🍔'],
+  '4,3': ['pets', tr('TIERHEIM'), 0x37c8ff, '🐶'], '3,3': ['style', tr('STYLE-SHOP'), 0xff5c7a, '👕'],
 };
 const PASTEL = [0xd9c6b0, 0xcdbfae, 0xc4c9c0, 0xd8bfae, 0xc9c3cf], BRIGHT = [0xffb35c, 0x6fe3c1, 0xff8fb1, 0x8fb8ff, 0xffe066, 0xb79bff];
 const TOWER = [0xeaf2ff, 0xffe3f1, 0xdff9f4, 0xfff1d6, 0xe9e2ff], NEON = [0x19f0ff, 0xff3df2, 0x37ff9f, 0xffd84d, 0x9b5cff];
@@ -104,7 +105,7 @@ export class World {
     this.drawPoor(block, 0);
   }
   drawPoor(block, level) {
-    const { x, z } = block; block.extra.forEach(c => this.col.remove(c)); block.extra = []; const first = 5000 + block.i * 30, mark = {}; for (let i = 0; i < 30; i++) { const S = this.things.get(first + i); if (S) { S.over?.forEach(m => m.removeFromParent()); this.things.delete(S.id); } } let nid = first; const deco = (k, a, b, w, d, h) => this.obj(k, a, b, w, d, h, { id: nid++ });
+    const { x, z } = block; block.extra.forEach(c => this.col.remove(c)); block.extra = []; const first = 5000 + block.i * 30, mark = {}; for (let i = 0; i < 30; i++) { const S = this.things.get(first + i); if (S) { S.over?.forEach(a => a.forEach(m => m.removeFromParent())); this.things.delete(S.id); } } let nid = first; const deco = (k, a, b, w, d, h) => this.obj(k, a, b, w, d, h, { id: nid++ });
     for (const b of block.houses) { const S = b.S; if (S.open) { mark[S.id] = [...S.dead.keys()].filter(i => S.dead[i]); mend(S, this.col); } S.parts = S.parts.filter(p => !p.skin); }
     if (block.decor) dispose(block.decor);
     block.houses.forEach(b => {
@@ -208,7 +209,7 @@ export class World {
     const clerk = staticFigure(color, b.n); clerk.position.set(x, .07, b.z - 4); b.desk = { x, z: b.z - .8 };
     b.shell = group(g, e); b.inner = group(inn, ie, false); b.inner.add(clerk, ...props); this.hang(clerk); this.scene.add(b.shell, b.inner); this.shops[type] = b; const tw = [];
     const tg = new Geo(), te = new Geo(), tn = new Geo(); for (const s of [-1, 1]) tw.push(this.tower(tg, te, x + s * 9, z - 9.5, 13, 24 + this.r() * 44, b.n + s + 1, tn));
-    tn.pool(x, .13, front + 3, 12, 5, color, .7); this.scene.add(group(tg, te, true, tn)); const L = [neonSign(name, color, 3.2), neonSign(['HOTEL', 'PIXEL', 'NEON', '4000', 'VOLT', 'AZUR', 'SUNSET'][b.n % 7], NEON[b.n % 5], 13, true), neonSign(['TRÄUM GROSS', 'PIXEL COLA', 'FLIEG HEUTE', 'NEON TV', 'BESSER ALS 3999'][b.n % 5], NEON[(b.n + 2) % 5], 3.4)];
+    tn.pool(x, .13, front + 3, 12, 5, color, .7); this.scene.add(group(tg, te, true, tn)); const L = [neonSign(name, color, 3.2), neonSign(['HOTEL', 'PIXEL', 'NEON', '4000', 'VOLT', 'AZUR', 'SUNSET'][b.n % 7], NEON[b.n % 5], 13, true), neonSign([tr('TRÄUM GROSS'), 'PIXEL COLA', tr('FLIEG HEUTE'), 'NEON TV', tr('BESSER ALS 3999')][b.n % 5], NEON[(b.n + 2) % 5], 3.4)];
     L[0].position.set(x, 7.3, front + .5); L[1].position.set(x + 9 + (b.n % 2 ? 7.2 : -7.2) - 0, 13, z - 2.7); L[2].position.set(x - 9, 15, z - 2.7); this.scene.add(...L); b.sign = L[0]; [b.S, tw[1], tw[0]].forEach((S, i) => { Geo.tag = S; this.hang(L[i]); }); this.obj();
     if (type === 'police') this.parked.push({ type: 'police', color: 0xffffff, x: x + 14, z: z + 8, h: 0 });
     if (type === 'dealer') { this.parked.push({ type: 'city', color: 0x37c8ff, x: x - 14, z: z + 8, h: 0 }); }

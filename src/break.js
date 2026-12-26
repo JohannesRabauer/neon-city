@@ -1,4 +1,4 @@
-// Zerstörung: teilt Bauwerke in Zellen, prüft die Statik und baut die Reste neu auf. Ohne Effekte, damit testbar.
+// Zerstörung: teilt Bauwerke in etwa einen Meter große Zellen, prüft die Statik und baut die Reste neu auf. Ohne Effekte, damit testbar.
 import * as THREE from 'three';
 import { Geo, MAT, GLOW } from './models.js';
 import { Colliders } from './physics.js';
@@ -11,7 +11,8 @@ export function makeThing(id, kind, o) { // o: x,z,w,d,h und bei Bauten ys (Stoc
   const k = MATTER[kind], S = { id, kind, k, parts: [], solids: [], hang: [], dead: null, open: false, razed: false, lost: 0, t: 0, w: 1, d: 1, h: 2, ...o }; S.v = o.v ?? k.v;
   if (k.cs) {
     const cut = (c, w, n) => Array.from({ length: n - 1 }, (_, i) => c - w / 2 + (i + 1) * w / n), nx = Math.max(1, Math.round(S.w / k.cs)), nz = Math.max(1, Math.round(S.d / k.cs));
-    const ys = S.ys || Array.from({ length: Math.max(0, Math.ceil(S.h / k.fh - .3) - 1) }, (_, i) => (i + 1) * k.fh); S.grid = { xs: cut(S.x, S.w, nx), ys, zs: cut(S.z, S.d, nz), nx, ny: ys.length + 1, nz }; S.n = nx * nz * (ys.length + 1);
+    const fl = S.ys || Array.from({ length: Math.max(0, Math.ceil(S.h / k.fh - .3) - 1) }, (_, i) => (i + 1) * k.fh), ys = []; let lo = 0; // Stockwerke in flache Schichten teilen
+    for (const hi of [...fl, Math.max(S.h, lo + 1)]) { const n = Math.max(1, Math.round((hi - lo) / Math.max(1, k.cs * .95))); for (let i = 1; i <= n; i++) ys.push(lo + (hi - lo) * i / n); lo = hi; } ys.pop(); S.grid = { xs: cut(S.x, S.w, nx), ys, zs: cut(S.z, S.d, nz), nx, ny: ys.length + 1, nz }; S.n = nx * nz * (ys.length + 1);
   } else S.n = 1;
   return S;
 }
@@ -62,11 +63,17 @@ export function open(S, col) {
   for (const c of S.solids) for (const b of hollow([(c.x0 + c.x1) / 2, c.y0, (c.z0 + c.z1) / 2, c.x1 - c.x0, c.y1 - c.y0, c.z1 - c.z0, 0], S, true)) clip(S, b, (cell, q) => {
     const n = Colliders.box(...q.slice(0, 6)), l = Math.floor(cell / g.nx / g.nz), lo = l ? g.ys[l - 1] : 0, hi = l < g.ny - 1 ? g.ys[l] : Math.max(lo + 1, S.h); n.S = S; n.cell = cell; col.add(n); S.bits.push(n); cells.add(cell); if (q[4] > (hi - lo) * .55) wall.add(cell);
   });
-  S.cells = cells; S.hang.forEach(q => { q.cell = cellId(S, q.x, q.y, q.z); }); hideParts(S);
+  S.cells = cells; S.by = new Map(); S.chunks = new Map(); S.fresh = new Set(); S.over = new Map();
+  for (const p of P) { p.ch = p.cell < 0 ? -1 : chunk(g, p.cell); const a = S.by.get(p.cell), b = S.chunks.get(p.ch); a ? a.push(p) : S.by.set(p.cell, [p]); if (b) b.push(p); else { S.chunks.set(p.ch, [p]); S.fresh.add(p.ch); } }
+  S.hang.forEach(q => { q.cell = cellId(S, q.x, q.y, q.z); }); if (S.loose === undefined) S.loose = support(S).fall; S.pin = S.loose.length ? new Set(S.loose) : null; hideParts(S);
 }
-export function mesh(S, all = false) { // Gruppe je Ursprungsnetz
+// Netzstücke: Nach einem Treffer wird nur die Umgebung neu gebaut, nicht das ganze Haus.
+const chunk = (g, c) => { const i = c % g.nx, j = Math.floor(c / g.nx) % g.nz, l = Math.floor(c / g.nx / g.nz); return Math.floor(l / 7) * 4 + (g.nx > 7 && i >= g.nx / 2 ? 1 : 0) + (g.nz > 7 && j >= g.nz / 2 ? 2 : 0); };
+const around = (g, c) => { const i = c % g.nx, j = Math.floor(c / g.nx) % g.nz, l = Math.floor(c / g.nx / g.nz), o = []; if (i) o.push(c - 1); if (i < g.nx - 1) o.push(c + 1); if (j) o.push(c - g.nx); if (j < g.nz - 1) o.push(c + g.nx); if (l) o.push(c - g.nx * g.nz); if (l < g.ny - 1) o.push(c + g.nx * g.nz); return o; };
+export const near = (S, c) => (S.grid ? around(S.grid, c).filter(n => S.cells.has(n) && !S.dead[n]) : []);
+export function mesh(S, all = false, list = S.pieces) { // Gruppe je Ursprungsnetz
   const by = new Map(), g = S.grid, dead = S.dead; if (!g) return by;
-  for (const p of S.pieces) {
+  for (const p of list) {
     if (p.cell < 0 ? S.razed || all : dead[p.cell]) continue; let G = by.get(p.ref); if (!G) by.set(p.ref, G = new Geo());
     if (p.gable) G.gable(...p.gable); else if (p.raw) { const r = p.raw, A = r.ref.mesh.geometry, off = G.p.length / 3; for (const v of r.save) G.p.push(v); for (let i = r.s * 3; i < (r.s + r.n) * 3; i++) { G.n.push(A.attributes.normal.array[i]); G.c.push(A.attributes.color.array[i]); } for (let i = r.i; i < r.i + r.m; i++) G.i.push(A.index.getX(i) - r.s + off); }
     else { let m = p.m; if (p.cut) { const i = p.cell % g.nx, j = Math.floor(p.cell / g.nx) % g.nz, l = Math.floor(p.cell / g.nx / g.nz); for (const [k, a, b, c] of NB) if (p.cut & (1 << k)) { const u = i + a, v = l + b, w = j + c; if (u < 0 || v < 0 || w < 0 || u >= g.nx || v >= g.ny || w >= g.nz || dead[u + g.nx * (w + g.nz * v)]) m |= 1 << k; } } if (m) G.box(...p.b, p.c, m); }
@@ -74,29 +81,40 @@ export function mesh(S, all = false) { // Gruppe je Ursprungsnetz
   return by;
 }
 export function redraw(S) {
-  if (!S.grid) return; S.over?.forEach(m => { m.removeFromParent(); m.geometry.dispose(); }); S.over = []; S.dirty = false;
-  for (const [ref, G] of mesh(S)) { const src = ref.mesh, m = G.mesh(src.material); m.castShadow = src.castShadow; m.receiveShadow = src.receiveShadow; m.renderOrder = src.renderOrder; src.parent?.add(m); S.over.push(m); }
+  if (!S.grid) return; S.dirty = false; for (const ch of S.fresh) {
+    S.over.get(ch)?.forEach(m => { m.removeFromParent(); m.geometry.dispose(); }); const out = []; S.over.set(ch, out);
+    for (const [ref, G] of mesh(S, false, S.chunks.get(ch) || [])) { const src = ref.mesh, m = G.mesh(src.material); m.castShadow = src.castShadow; m.receiveShadow = src.receiveShadow; m.renderOrder = src.renderOrder; src.parent?.add(m); out.push(m); }
+  } S.fresh.clear();
 }
 export function kill(S, list, col) { // liefert wirklich zerstörte Zellen
   open(S, col); const out = []; if (!S.grid) { if (S.dead[0]) return out; S.dead[0] = 1; S.razed = true; S.lost = 1; hideParts(S); if (S.mesh) S.mesh.visible = false; S.solids.forEach(c => col.remove(c)); S.hang.forEach(q => { q.m.visible = false; }); return [0]; }
-  for (const c of list) if (S.cells.has(c) && !S.dead[c]) { S.dead[c] = 1; out.push(c); } if (!out.length) return out; S.dirty = true; S.nd = (S.nd || 0) + out.length; S.lost = S.nd / S.cells.size; if (S.nd >= S.cells.size) S.razed = true;
+  for (const c of list) if (S.cells.has(c) && !S.dead[c]) { S.dead[c] = 1; out.push(c); S.fresh.add(chunk(S.grid, c)); for (const n of around(S.grid, c)) S.fresh.add(chunk(S.grid, n)); } if (!out.length) return out; S.dirty = true; S.nd = (S.nd || 0) + out.length; S.lost = S.nd / S.cells.size; if (S.nd >= S.cells.size) { S.razed = true; S.fresh.add(-1); }
   S.bits = S.bits.filter(b => { if (!S.dead[b.cell]) return true; col.remove(b); return false; }); S.hang.forEach(q => { if (S.dead[q.cell]) q.m.visible = false; }); return out;
 }
 // Statik: lose Zellen fallen, zu schwache Stockwerke bringen alles zum Einsturz.
 export function support(S) {
-  const g = S.grid; if (!g || !S.open || S.razed) return { fall: [], crash: null }; const A = g.nx * g.nz, on = new Int8Array(S.n).fill(-1), alive = c => S.cells.has(c) && !S.dead[c];
-  for (let l = 0; l < g.ny; l++) { const q = []; for (let c = l * A; c < (l + 1) * A; c++) if (alive(c) && (!l || on[c - A] >= 0 && (S.wall.has(c - A) || l > 1 && on[c - A] < 2))) { on[c] = 0; q.push(c); }
-    for (let h = 0; h < q.length; h++) { const c = q[h], i = c % g.nx, j = Math.floor(c / g.nx) % g.nz; if (on[c] > 2) continue; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b, n = u + g.nx * (v + g.nz * l); if (u >= 0 && v >= 0 && u < g.nx && v < g.nz && alive(n) && on[n] < 0) { on[n] = on[c] + 1; q.push(n); } } } }
+  const g = S.grid; if (!g || !S.open || S.razed) return { fall: [], crash: null }; const A = g.nx * g.nz, on = new Int8Array(S.n).fill(-1), hang = Math.max(2, Math.round(3.4 / S.k.cs)), span = Math.max(3, Math.round(11 / S.k.cs)), alive = c => S.cells.has(c) && !S.dead[c];
+  for (let l = 0; l < g.ny; l++) { const q = []; for (let c = l * A; c < (l + 1) * A; c++) if (alive(c) && (!l || on[c - A] >= 0 || S.pin?.has(c) && around(g, c).some(n => alive(n) && !S.pin.has(n)))) { on[c] = !l || on[c - A] < 0 || S.wall.has(c - A) ? 0 : on[c - A]; q.push(c); }
+    for (let h = 0; h < q.length; h++) { const c = q[h], i = c % g.nx, j = Math.floor(c / g.nx) % g.nz; if (on[c] >= (S.wall.has(c) ? hang : span)) continue; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b, n = u + g.nx * (v + g.nz * l); if (u >= 0 && v >= 0 && u < g.nx && v < g.nz && alive(n) && on[n] < 0) { on[n] = on[c] + 1; q.push(n); } } } }
   const fall = []; for (const c of S.cells) if (!S.dead[c] && on[c] < 0) fall.push(c);
   for (let l = 0; l < g.ny - 1; l++) { // Schwerpunkt der tragenden Wände
-    let n = 0, N = 0, sx = 0, sz = 0, above = false; for (let c = (l + 1) * A; c < (l + 2) * A; c++) if (alive(c)) { above = true; break; } if (!above) break;
-    for (let c = l * A; c < (l + 1) * A; c++) if (S.wall.has(c)) { N++; if (!S.dead[c]) { n++; const i = c % g.nx, j = Math.floor(c / g.nx) % g.nz; sx += (i + .5) / g.nx - .5; sz += (j + .5) / g.nz - .5; } } if (!N) continue; sx /= n || 1; sz /= n || 1;
-    if (n / N < .5 || Math.abs(sx) > .17 || Math.abs(sz) > .17) return { fall, crash: { l, dx: n ? -sx : 0, dz: n ? -sz : 0 } };
+    let n = 0, N = 0, sx = 0, sz = 0, ox = 0, oz = 0, above = false; for (let c = (l + 1) * A; c < (l + 2) * A; c++) if (alive(c)) { above = true; break; } if (!above) break;
+    for (let c = l * A; c < (l + 1) * A; c++) if (S.wall.has(c)) { N++; const i = c % g.nx, j = Math.floor(c / g.nx) % g.nz, u = (i + .5) / g.nx - .5, v = (j + .5) / g.nz - .5; ox += u; oz += v; if (!S.dead[c]) { n++; sx += u; sz += v; } } if (!N) continue; sx = sx / (n || 1) - ox / N; sz = sz / (n || 1) - oz / N; // Verschiebung gegenüber dem heilen Haus
+    if (n / N < .52 || Math.abs(sx) > .23 || Math.abs(sz) > .23) return { fall, crash: { l, dx: n ? -sx : 0, dz: n ? -sz : 0 } };
   }
   return { fall, crash: null };
 }
 export const rest = S => (S.grid ? [...S.cells].filter(c => !S.dead[c]) : S.dead?.[0] ? [] : [0]);
 export function mend(S, col) {
-  if (!S.open) return; S.over?.forEach(m => { m.removeFromParent(); m.geometry.dispose(); }); S.over = null; S.bits?.forEach(b => col.remove(b)); S.bits = null; showParts(S); if (S.grid || S.dead[0]) S.solids.forEach(c => col.add(c)); S.hang.forEach(q => { q.m.visible = true; });
+  if (!S.open) return; S.over?.forEach(a => a.forEach(m => { m.removeFromParent(); m.geometry.dispose(); })); S.over = S.by = S.chunks = S.fresh = null; S.bits?.forEach(b => col.remove(b)); S.bits = null; showParts(S); if (S.grid || S.dead[0]) S.solids.forEach(c => col.add(c)); S.hang.forEach(q => { q.m.visible = true; });
   S.open = false; S.dead = null; S.pieces = null; S.razed = false; S.lost = 0; S.nd = 0; S.dirty = false; if (S.mesh) S.mesh.visible = true;
 }
+// Zusammenhängende Brocken: Nachbarzellen bleiben zusammen, große Teile zerbrechen in handliche Stücke.
+export function clumps(S, cells, size = 5) {
+  if (!S.grid) return [cells]; const g = S.grid, by = new Map(), left = new Set(cells), out = [];
+  for (const c of cells) { const i = c % g.nx, j = Math.floor(c / g.nx) % g.nz, l = Math.floor(c / g.nx / g.nz), k = `${Math.floor(i / size)},${Math.floor(j / size)},${Math.floor(l / size)}`; by.set(c, k); }
+  for (const c of cells) if (left.delete(c)) { const q = [c]; for (let h = 0; h < q.length; h++) for (const n of around(g, q[h])) if (left.has(n) && by.get(n) === by.get(c)) { left.delete(n); q.push(n); } out.push(q); }
+  return out;
+}
+// Zellen als Läufe [Start, Länge, …]: klein genug fürs Netz, auch bei ganzen Hochhäusern.
+export const pack = cells => { const o = []; for (const c of [...cells].sort((a, b) => a - b)) { const n = o.length; if (n && o[n - 2] + o[n - 1] === c) o[n - 1]++; else o.push(c, 1); } return o; };

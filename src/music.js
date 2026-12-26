@@ -1,6 +1,7 @@
 // Radio: drei Sender mit live erzeugter Synthwave-Musik, ganz ohne Audiodateien.
+import { tr } from './i18n.js';
 import { ac, muted } from './audio.js';
-export const STATIONS = ['Radio aus', 'Sunset FM', 'Neon Drive', 'Pulse 140'];
+export const STATIONS = [tr('Radio aus'), 'Sunset FM', 'Neon Drive', 'Pulse 140'];
 const hz = n => 440 * 2 ** ((n - 69) / 12);
 const S = [null,
   { bpm: 88, ch: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 66]], bass: 'x...x...x..xx...', arp: 'x..x..x...x.x...', kick: 'x.....x...x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', lead: [76, 0, 0, 74, 0, 72, 0, 0, 71, 0, 72, 0, 67, 0, 0, 0], cut: 900 },

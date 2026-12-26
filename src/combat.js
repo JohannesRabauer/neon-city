@@ -1,4 +1,5 @@
 // Gegner, Geschosse, Waffen. Alles nicht tödlich gemeint: Besiegte lösen sich in Funken auf.
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { WEAPONS, ENEMIES, enemyScale } from './data.js';
 import { dist, clamp, wrapAngle, isLand, baseHeight } from './logic.js';
@@ -35,7 +36,7 @@ export class Combat {
     if (t) { const lead = dist(t.x, t.z, pl.x, pl.z) / w.speed; tx = t.x + (t.o.vx || 0) * lead; ty = t.y; tz = t.z + (t.o.vz || 0) * lead; if (!g.car) pl.h = Math.atan2(tx - pl.x, tz - pl.z); } else { tx = sx + Math.sin(g.yaw) * k * 40; ty = sy - Math.sin(g.pitch - .3) * 40; tz = sz + Math.cos(g.yaw) * k * 40; if (!g.car) pl.h = g.yaw; }
     for (let i = 0; i < (w.n || 1); i++) { const sp = w.spread || 0, L = dist(sx, sz, tx, tz); this.shoot(sx, sy, sz, tx + rand(-sp, sp) * L, ty + rand(-sp, sp) * L * .5, tz + rand(-sp, sp) * L, w.speed, dmg, w.color, { mine: true, pv: w.dmg, range: w.range, boom: w.boom, pierce: w.pierce }); } sfx.shoot(me.weapon);
   }
-  attackedCop() { const g = this.g; if (g.time - (this.copT || -9) > 5) { this.copT = g.time; g.crime(1, 'Polizei angegriffen!'); } }
+  attackedCop() { const g = this.g; if (g.time - (this.copT || -9) > 5) { this.copT = g.time; g.crime(1, tr('Polizei angegriffen!')); } }
   hit(e, dmg) {
     e.hp -= dmg; e.flash = .12; const g = this.g; g.fx.spark(e.x, e.y + (e.d.fly ? 0 : 1.2 * e.size), e.z, 5, 0xffffff, 5, .3); if (e.hp > 0) return; this.remove(e); g.fx.spark(e.x, e.y + 1, e.z, e.d.boss ? 160 : 34, e.d.boss ? 0xffd84d : 0xff3df2, e.d.boss ? 15 : 8, e.d.boss ? 1.5 : .8); sfx.ko(); if (e.d.boss) { g.fx.shake = 1; sfx.boom(); }
     const s = enemyScale(e.tier); if (e.cop) return; g.stat('ko', 1); if (e.d.boss) g.stat('boss', 1); g.addXp(e.d.xp * s.pay * .6, true); g.me.money += Math.round(e.d.cash * s.pay * .6); if (Math.random() < .22) g.q.heart(e.x, e.z);
@@ -82,7 +83,7 @@ export class Combat {
           for (const c of g.actors.cops) if (dist(c.x, c.z, x, z) < .7 && Math.abs(c.y + 1.1 - y) < 1.2 && c.stun <= 0) { c.stun = 5; dead = true; this.attackedCop(); } for (const u of g.actors.cars) if (u !== car && u !== p && u.type === 'police' && dist(u.x, u.z, x, z) < 1.9 && y < 2) { u.stun = Math.max(u.stun, 3); dead = true; g.wreck.hitCar(u, s.dmg * .3, true); this.attackedCop(); } else if (u !== car && u !== p && u.type !== 'police' && !dead && dist(u.x, u.z, x, z) < 1.7 && Math.abs(u.y + .9 - y) < 1.2) { dead = true; g.wreck.hitCar(u, s.dmg * .45, true, s.dx * 3, s.dz * 3); } for (const p2 of g.actors.peds) if (!p2.down && dist(p2.x, p2.z, x, z) < .6 && y < 2.2) { p2.down = 3; dead = true; g.hitPed(); }
         } else if (dist(pl.x, pl.z, x, z) < (car ? 1.7 : .55) && y > pl.y - .1 && y < pl.y + 2.1) { dead = true; if (car && !['bike', 'jet'].includes(car.type)) { g.damage(9 + s.dmg * .35); g.hurt(s.dmg * .25); } else g.hurt(s.dmg); break; }
       }
-      s.x += (nx - s.x) * f; s.y += (ny - s.y) * f; s.z += (nz - s.z) * f; if (dead) { if (s.boom) this.explode(s.x, s.y, s.z, s.boom, s.dmg, s.mine, s.pv); else g.fx.spark(s.x, s.y, s.z, 4, s.color, 4, .3); } else keep.push(s);
+      s.x += (nx - s.x) * f; s.y += (ny - s.y) * f; s.z += (nz - s.z) * f; if (dead) { if (s.boom) this.explode(s.x, s.y, s.z, s.boom, s.dmg, s.mine, s.pv); else { g.fx.spark(s.x, s.y, s.z, 4, s.color, 4, .3); if (s.mine && f < 1) g.wreck.chip(s.x, s.y, s.z, s.dmg, s.dx, s.dz); } } else keep.push(s);
     }
     this.shots = keep; const o = this.o; for (let i = 0; i < N; i++) { const s = keep[i]; if (!s) { if (i < (this.last || 0)) this.mesh.setMatrixAt(i, HIDE); continue; } o.position.set(s.x, s.y, s.z); o.lookAt(s.x + s.dx, s.y + s.dy, s.z + s.dz); o.scale.setScalar(s.boom ? 2.4 : 1); o.updateMatrix(); this.mesh.setMatrixAt(i, o.matrix); this.mesh.setColorAt(i, this.c.set(s.color).multiplyScalar(2)); } this.last = keep.length; this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true;
   }

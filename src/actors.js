@@ -1,4 +1,5 @@
 // Verkehr, Passanten, Tiere und Polizei. Läuft bei jedem Spieler lokal.
+import { tr } from './i18n.js';
 import { VEHICLES, WORLD, COLS, ROWS, blockX, blockZ, roadX, roadZ, clamp, dist, wrapAngle, nearestNode, nextNode, isLand } from './logic.js';
 import { makeFigure, makeVehicle, makeAnimal, makeRam, addRider } from './models.js';
 
@@ -125,7 +126,7 @@ export class Actors {
       b.x += nx * o * (ai ? .6 : 1); b.z += nz * o * (ai ? .6 : 1); if (ai) { a.x -= nx * o * .4; a.z -= nz * o * .4; }
       if (!b.ai) { const p = { x: b.x, z: b.z }; g.world.col.push(p, b.spec.r, b.y + .6, b.y + 1.5); b.x = p.x; b.z = p.z; }
       if (b === g.q.prey && a === car && hit > 3 && !b.crash) { b.crash = .5; g.q.hitPrey(hit * 7); }
-      if (hit > 5) { const ma = a.spec.mass || 1, mb = b.spec.mass || 1, me = a === car, P = g.wreck.power(a); if (ai) a.v *= .95 - .5 * mb / (ma + mb); if (b.ai) b.stun = 1.6; if (b !== car && b !== g.q.prey && !(b.bump > g.time)) { b.bump = g.time + .25; g.wreck.hitCar(b, Math.max(0, hit - 5) * 2.4 * P, me, nx * hit * Math.min(2.2, ma), nz * hit * Math.min(2.2, ma), hit > 16 ? hit * .22 : 0); } if (car && (a === car || b === car) && !car.crash) { car.crash = .8; g.damage(hit); if (a === car && b.type === 'police') g.crime(1, 'Polizeiauto gerammt!'); } }
+      if (hit > 5) { const ma = a.spec.mass || 1, mb = b.spec.mass || 1, me = a === car, P = g.wreck.power(a); if (ai) a.v *= .95 - .5 * mb / (ma + mb); if (b.ai) b.stun = 1.6; if (b !== car && b !== g.q.prey && !(b.bump > g.time)) { b.bump = g.time + .25; g.wreck.hitCar(b, Math.max(0, hit - 5) * 2.4 * P, me, nx * hit * Math.min(2.2, ma), nz * hit * Math.min(2.2, ma), hit > 16 ? hit * .22 : 0); } if (car && (a === car || b === car) && !car.crash) { car.crash = .8; g.damage(hit); if (a === car && b.type === 'police') g.crime(1, tr('Polizeiauto gerammt!')); } }
     }
   }
   people(dt) {
@@ -209,7 +210,7 @@ export class Actors {
       if (this.stars > 3 && pd < 18 && pd > 4 && (c.shot = (c.shot || rand(0, 2)) - dt) < 0 && this.sees(c, 18)) { c.shot = rand(1.6, 2.6); g.fight.shoot(c.x, c.y + 1.3, c.z, pl.x, pl.y + 1.1, pl.z, 24, 5 + this.stars, 0x2a6bff); }
       if (this.stars && pd < 1.9 && Math.abs(pl.y - c.y) < 1.6 && (!car || Math.abs(car.v) < 3)) grab = true;
     }
-    this.bust = grab && this.stars ? this.bust + dt : Math.max(0, this.bust - dt * 2);
+    if (g.show.down) { this.bust = 0; this.lost = 0; return; } this.bust = grab && this.stars ? this.bust + dt : Math.max(0, this.bust - dt * 2);
     if (this.bust > (car ? 3 : 1.3)) { this.bust = 0; g.busted(); return; }
     if (this.stars) { this.lost = seen ? 0 : this.lost + dt * (g.home() ? 2.5 : 1) * (1 + (g.me.skills.calm || 0) * .15); if (this.lost > 9) { this.lost = 0; this.stars--; if (!this.stars) g.escaped(); } }
   }

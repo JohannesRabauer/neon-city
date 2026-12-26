@@ -1,13 +1,15 @@
 # NEON CITY
 
-Freies 3D-Open-World-Spiel im Jahr 4000. Läuft direkt im Browser, am PC und am Handy, allein oder mit bis zu 20 Spielern.
+Freies 3D-Open-World-Spiel im Jahr 4000. Läuft direkt im Browser, am PC und am Handy, allein oder mit bis zu 20 Spielern. Komplett auf Deutsch und Englisch.
+
+*In English: a free 3D open-world game set in the year 4000. Runs in the browser on PC and phone, alone or in co-op with up to 20 players, peer-to-peer. Fully playable in English; switch the language on the start screen.*
 
 **Spielen: https://johannesrabauer.github.io/neon-city/**
 
 ## Was man machen kann
 
 - **Stadt erkunden:** Rostviertel, Stadtzentrum, Goldhügel, Ocean Drive, Neon-Pier mit Riesenrad, Volt Island und fünf versteckte Inseln, zu Fuß, im Auto, im Boot oder in der Luft
-- **Alles geht kaputt:** Häuser, Villen, Hochhäuser, Laternen, Palmen, Autos und sogar das Riesenrad. Gebäude brechen Stück für Stück und stürzen ein, wenn unten zu viel fehlt
+- **Alles geht kaputt:** Häuser, Villen, Hochhäuser, Laternen, Palmen, Autos und sogar das Riesenrad. Gebäude zerbröseln in etwa ein Meter große Stücke und stürzen ein, wenn unten zu viel fehlt
 - **Schaden hat Folgen:** Schrott und Kettenbonus bringen Geld, dafür kommt die Polizei. Wer verhaftet wird, zahlt Schadenersatz. Dagegen helfen Versicherung, Rammbock und Flucht. Nanobots bauen die Stadt nach einigen Minuten wieder auf
 - **35 Missionen** von sechs Figuren, von der ersten Paketlieferung bis zum Finale gegen KRONOS
 - **12 Rennstrecken** in je drei Ligen: Auto, Boot, Skyglider und zu Fuß
@@ -16,7 +18,7 @@ Freies 3D-Open-World-Spiel im Jahr 4000. Läuft direkt im Browser, am PC und am 
 - **10 Firmen** kaufen und ausbauen, dazu Häuser und Villen mit Mieteinnahmen
 - **50 Stufen, 8 Skills, 6 Waffen**, 12 kaufbare Fahrzeuge mit Nitro und Driften
 - **Minispiele:** Tanzen, Angeln, Hacken und drei Spielautomaten
-- **Sammeln:** 60 Neon-Chips, alle Fische, 24 Erfolge in Bronze, Silber und Gold
+- **Sammeln:** 60 Neon-Chips, alle Fische, 25 Erfolge in Bronze, Silber und Gold
 - Bauen mit 12 Bauteilen, Villen ausrauben, Bankcoups, der Polizei entkommen, das Rostviertel aufbauen, Tiere streicheln und adoptieren
 - Drei Radiosender mit live erzeugter Musik, Sonnenuntergänge, Regen und Nächte voller Neon
 
@@ -43,7 +45,13 @@ Ruckelt es, hilft unter Handy → Hilfe → Grafik eine niedrigere Stufe.
 
 Ein Spieler eröffnet einen Raum und verschickt den Link (oder den fünfstelligen Code). Bis zu 20 Spieler passen in eine Stadt.
 
-- **Gemeinsame Runden:** Kronenjagd, Neon-Duell, Abriss-Party und Wettrennen. Wer eine startet, lädt alle ein, Mitmachen ist freiwillig
+Im Mittelpunkt steht, gemeinsam Chaos zu machen:
+
+- **Team-Chaos:** läuft immer. Jeder Schaden füllt einen gemeinsamen Balken, jede Stufe belohnt alle
+- **Abriss-Party:** zusammen Schadensziele knacken, jede Stufe bringt mehr Zeit. **Abrissliste:** alle markierten Gebäude rechtzeitig zum Einsturz bringen. Beides ohne Polizei, mit schwerem Gerät, auch zum Nachkommen
+- **Team-Abriss:** Wer ein Gebäude mit einem Freund einreißt, bekommt doppelte XP
+- **Freunde befreien:** Wird jemand verhaftet oder ist K. o., bleiben 14 Sekunden, um ihn rauszuholen
+- **Lieber gegeneinander?** Kronenjagd, Neon-Duell und Wettrennen gibt es auch
 - **Zusammen unterwegs:** bei Freunden mitfahren, zu ihnen springen, Gesten, Chat, Teambonus für Aufträge in der Nähe
 - **Kämpfe zwischen Spielern** nur im Duell oder wenn beide sie eingeschaltet haben
 - **Geteilt:** Häuser, Bauten, verbesserte Blöcke, Zerstörung, geraubte Beute, Tageszeit und Wetter. Geld, Missionen, Gegner, Verkehr, Tiere und Polizei hat jeder für sich
@@ -53,6 +61,12 @@ Es gibt keinen Spielserver und keine Kosten. Die Geräte verbinden sich per WebR
 Der Gastgeber und die Mitspieler können ihre IP-Adressen gegenseitig sehen. Zum Verbindungsaufbau dient der kostenlose öffentliche Server von [PeerJS](https://peerjs.com). In manchen Firmen- oder Mobilfunknetzen klappt die direkte Verbindung nicht.
 
 Der Spielstand liegt nur im Browser des Spielers.
+
+## Sprache
+
+Ist der Browser auf Englisch eingestellt, startet das Spiel auf Englisch, sonst auf Deutsch. Umschalten geht auf dem Startbildschirm und unter Handy → Hilfe. In einem Raum kann jeder seine eigene Sprache nutzen.
+
+Im Quelltext stehen die deutschen Texte in ``tr`…` ``, die englischen in `src/en.js`. Ein Test meldet fehlende Übersetzungen.
 
 ## Entwicklung
 
@@ -79,4 +93,6 @@ Technik: [Three.js](https://threejs.org), PeerJS und Vite. Jeder Push auf `main`
 | `src/actors.js` | Fahrzeuge, Passanten, Tiere, Polizei |
 | `src/game.js` | Spielablauf, Interaktion, Bauen |
 | `src/net.js`, `src/wire.js` | Verbindungen, Umzug des Raums, kompakte Datenpakete |
-| `src/party.js` | Gemeinsame Runden und Kämpfe zwischen Spielern |
+| `src/party.js` | Team-Chaos, gemeinsame Runden, Befreien, Kämpfe zwischen Spielern |
+| `src/show.js` | Große Momente: Stufenaufstieg, Festnahme, K. o., Siege |
+| `src/i18n.js`, `src/en.js` | Sprachwahl und englische Texte |

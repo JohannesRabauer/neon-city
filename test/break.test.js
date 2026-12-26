@@ -16,7 +16,7 @@ test('alle Dinge haben Werte, Kollision und eindeutige Kennungen', () => {
 test('Aufbrechen erhält Kollision, Wiederaufbau stellt alles her', () => {
   const before = solids(), ray = S => w.col.ray(S.x + .37, 1.2, S.z + S.d / 2 + 5, S.x + .37, 1.2, S.z - S.d / 2 - 5);
   for (const k of ['house', 'villa', 'shop', 'tower', 'deco', 'lab', 'light', 'synd', 'crate', 'fountain']) {
-    const S = first(k), a = ray(S); open(S, w.col); assert.ok(Math.abs(ray(S) - a) < 1e-6, k); redraw(S); assert.ok(S.over.length, k);
+    const S = first(k), a = ray(S); open(S, w.col); assert.ok(Math.abs(ray(S) - a) < 1e-6, k); redraw(S); assert.ok(S.over.size, k);
     const c = S.bits[0].cell; assert.deepEqual(kill(S, [c, c, 99999], w.col), [c]); assert.ok(!S.bits.some(b => b.cell === c)); redraw(S); mend(S, w.col); assert.equal(ray(S), a, k); assert.equal(S.lost, 0);
   }
   const after = solids(); assert.equal(after.size, before.size); for (const c of before) assert.ok(after.has(c)); assert.ok(!all.some(s => s.parts.some(p => p.save)));
@@ -32,6 +32,6 @@ test('Viertel-Ausbau behält Schäden', () => {
 });
 test('Schadensmeldungen aus dem Netz werden geprüft', () => {
   assert.deepEqual(L.cleanEvent({ k: 'smash', s: 5, c: [1, -1, 'x', 2] }), { k: 'smash', s: 5, c: [1, 2] }); assert.equal(L.cleanEvent({ k: 'smash', s: 5, c: [] }), null); assert.equal(L.cleanEvent({ k: 'smash', s: '__proto__', c: [1] }), null);
-  assert.equal(L.cleanEvent({ k: 'mend', s: 'pabc' }).s, 'pabc'); assert.equal(L.cleanEvent({ k: 'mend', s: {} }), null); assert.deepEqual(L.cleanBroken({ 3: [0], x: [1], 4: 'a' }), { 3: [0] });
+  assert.equal(L.cleanEvent({ k: 'mend', s: 'pabc' }).s, 'pabc'); assert.equal(L.cleanEvent({ k: 'mend', s: {} }), null); assert.deepEqual(L.cleanBroken({ 3: [4, 2], x: [1, 1], 4: 'a', 9: [-1] }), { 3: [4, 5], 9: 'all' });
   const p = L.cleanPlayer({ scrap: 12.7, ins: 9, cars: [{ type: 'dozer', color: 1, ram: 7 }] }); assert.equal(p.scrap, 12); assert.equal(p.ins, 0); assert.equal(p.cars[0].ram, 0);
 });

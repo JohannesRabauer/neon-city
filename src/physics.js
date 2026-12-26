@@ -1,5 +1,5 @@
 // Einfache Kollision: achsenparallele Boxen in einem Raster, Figuren sind Kreise.
-const CELL = 10;
+const CELL = 6;
 export class Colliders {
   constructor() { this.cells = new Map(); this.stamp = 0; this.base = () => 0; this.slope = false; }
   // Schräge: Höhe steigt in Richtung dir (0:+z 1:+x 2:-z 3:-x) von 0 auf h.

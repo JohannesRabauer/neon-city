@@ -1,4 +1,5 @@
 // Reine Spielregeln und Stadtplan - ohne Grafik, damit alles testbar bleibt.
+import { tr, lang } from './i18n.js';
 import * as D from './data.js';
 export const P = 50, ROAD = 12, BLOCK = 38, COLS = 9, ROWS = 5;
 export const WORLD = { x0: -330, x1: 330, z0: -215, z1: 470 }, START = { x: 0, z: 136 }, MAX_PLAYERS = 20, MAX_BUILDS = 500;
@@ -21,11 +22,11 @@ export function onRoad(x, z, margin = 0) {
 }
 export function districtName(x, z) {
   if (z > 285 && z < 421 && x > -131 && x < 81) return 'Volt Island';
-  if (z > 186 && x > 50 && x < 100 && z < 273) return 'Neon-Pier';
+  if (z > 186 && x > 50 && x < 100 && z < 273) return tr('Neon-Pier');
   if (z > 186 && x > -33 && x < -17 && z < 286) return 'Sunset Bridge';
-  if (!isLand(x, z)) return 'Neonmeer'; if (z > 131 && z < 187) return 'Ocean Drive';
-  if (Math.abs(x) > 231 || Math.abs(z) > 131) return 'Küste';
-  return x < -75 ? 'Rostviertel' : x < 75 ? 'Stadtzentrum' : 'Goldhügel';
+  if (!isLand(x, z)) return tr('Neonmeer'); if (z > 131 && z < 187) return 'Ocean Drive';
+  if (Math.abs(x) > 231 || Math.abs(z) > 131) return tr('Küste');
+  return x < -75 ? tr('Rostviertel') : x < 75 ? tr('Stadtzentrum') : tr('Goldhügel');
 }
 export const nearestNode = (x, z) => ({
   i: clamp(Math.round(x / P + 4.5), 0, COLS), j: clamp(Math.round(z / P + 2.5), 0, ROWS),
@@ -46,52 +47,52 @@ export function rng(seed) {
 }
 
 export const VEHICLES = {
-  city:   { name: 'Stadtflitzer', price: 900,   max: 22, acc: 12, turn: 2.1, r: 1.15, len: 1.3 },
+  city:   { name: tr('Stadtflitzer'), price: 900,   max: 22, acc: 12, turn: 2.1, r: 1.15, len: 1.3 },
   bike:   { name: 'Hoverbike',    price: 1400, lvl: 2,  max: 31, acc: 20, turn: 2.6, r: 0.7,  len: 0.7, mass: .5 },
-  van:    { name: 'Cargo-Van',    price: 1800, lvl: 2,  max: 19, acc: 9,  turn: 1.7, r: 1.3,  len: 1.7, mass: 1.6 },
+  van:    { name: tr('Cargo-Van'),    price: 1800, lvl: 2,  max: 19, acc: 9,  turn: 1.7, r: 1.3,  len: 1.7, mass: 1.6 },
   sport:  { name: 'Neon GT',      price: 6000, lvl: 5,  max: 39, acc: 24, turn: 2.2, r: 1.15, len: 1.4 },
   limo:   { name: 'Royal 4000',   price: 9000, lvl: 8,  max: 32, acc: 16, turn: 1.7, r: 1.25, len: 2.1, mass: 1.4 },
-  flyer:  { name: 'Skyglider (fliegt!)', price: 16000, lvl: 10, max: 36, acc: 18, turn: 2.0, r: 1.4, len: 1.4, fly: true },
-  buggy:  { name: 'Strandbuggy',  price: 3200, lvl: 3,  max: 30, acc: 21, turn: 2.5, r: 1.1,  len: 1.1 },
-  truck:  { name: 'Titan-Truck',  price: 24000, lvl: 12, max: 27, acc: 15, turn: 1.6, r: 1.5,  len: 2,   tough: .35, mass: 2.6 },
-  dozer:  { name: 'Bulldozer „Bertha“', price: 14000, lvl: 6, max: 15, acc: 13, turn: 1.9, r: 1.65, len: 1.5, tough: .14, mass: 5 },
+  flyer:  { name: tr('Skyglider (fliegt!)'), price: 16000, lvl: 10, max: 36, acc: 18, turn: 2.0, r: 1.4, len: 1.4, fly: true },
+  buggy:  { name: tr('Strandbuggy'),  price: 3200, lvl: 3,  max: 30, acc: 21, turn: 2.5, r: 1.1,  len: 1.1 },
+  truck:  { name: tr('Titan-Truck'),  price: 24000, lvl: 12, max: 27, acc: 15, turn: 1.6, r: 1.5,  len: 2,   tough: .35, mass: 2.6 },
+  dozer:  { name: tr('Bulldozer „Bertha“'), price: 14000, lvl: 6, max: 15, acc: 13, turn: 1.9, r: 1.65, len: 1.5, tough: .14, mass: 5 },
   hyper:  { name: 'Hyperion X',   price: 65000, lvl: 20, max: 50, acc: 34, turn: 2.3, r: 1.15, len: 1.5 },
-  jet:    { name: 'Jetski',       price: 2200, lvl: 3,  max: 30, acc: 18, turn: 2.4, r: .8,   len: .8,  boat: true },
-  boat:   { name: 'Speedboot',    price: 12000, lvl: 7, max: 42, acc: 20, turn: 1.7, r: 1.4,  len: 2.2, boat: true },
-  police: { name: 'Polizeiwagen', price: 0,     max: 31, acc: 18, turn: 2.3, r: 1.2,  len: 1.4, mass: 1.2 },
+  jet:    { name: tr('Jetski'),       price: 2200, lvl: 3,  max: 30, acc: 18, turn: 2.4, r: .8,   len: .8,  boat: true },
+  boat:   { name: tr('Speedboot'),    price: 12000, lvl: 7, max: 42, acc: 20, turn: 1.7, r: 1.4,  len: 2.2, boat: true },
+  police: { name: tr('Polizeiwagen'), price: 0,     max: 31, acc: 18, turn: 2.3, r: 1.2,  len: 1.4, mass: 1.2 },
 };
 export const ITEMS = {
-  shoes:  { name: 'Turbo-Schuhe',   price: 400,  desc: 'Du rennst 25 % schneller.' },
-  jump:   { name: 'Sprungfedern',   price: 650,  desc: 'Du springst doppelt so hoch.' },
-  bag:    { name: 'Großer Rucksack', price: 500, desc: 'Platz für 15 statt 6 Beutestücke.' },
-  hacker: { name: 'Hacker-Tool',    price: 1200, desc: 'Schneller knacken, oft ohne Alarm.' },
-  emp:    { name: 'EMP-Blitz',      price: 150,  desc: 'Legt nahe Polizei 8 s lahm. Taste Q.', stack: true },
+  shoes:  { name: tr('Turbo-Schuhe'),   price: 400,  desc: tr('Du rennst 25 % schneller.') },
+  jump:   { name: tr('Sprungfedern'),   price: 650,  desc: tr('Du springst doppelt so hoch.') },
+  bag:    { name: tr('Großer Rucksack'), price: 500, desc: tr('Platz für 15 statt 6 Beutestücke.') },
+  hacker: { name: tr('Hacker-Tool'),    price: 1200, desc: tr('Schneller knacken, oft ohne Alarm.') },
+  emp:    { name: tr('EMP-Blitz'),      price: 150,  desc: tr('Legt nahe Polizei 8 s lahm. Taste Q.'), stack: true },
 };
 export const LOOT = [
-  { name: 'Holo-Gemälde', value: 160, time: 1.6 },
-  { name: 'Goldstatue',   value: 220, time: 2 },
-  { name: 'Diamantkette', value: 300, time: 2.2 },
-  { name: 'Quantenkonsole', value: 120, time: 1.2 },
-  { name: 'Tresorinhalt', value: 650, time: 4.5 },
+  { name: tr('Holo-Gemälde'), value: 160, time: 1.6 },
+  { name: tr('Goldstatue'),   value: 220, time: 2 },
+  { name: tr('Diamantkette'), value: 300, time: 2.2 },
+  { name: tr('Quantenkonsole'), value: 120, time: 1.2 },
+  { name: tr('Tresorinhalt'), value: 650, time: 4.5 },
 ];
 export const PROJECT = [
-  { cost: 400,  name: 'Frische Farbe',      desc: 'Häuser reparieren und bunt streichen', rep: 10 },
-  { cost: 900,  name: 'Grüner Treffpunkt',  desc: 'Bäume, Blumen, Bänke und Licht', rep: 20 },
-  { cost: 2000, name: 'Zukunfts-Upgrade',   desc: 'Solardächer, Neonlicht und Spielplatz', rep: 40 },
+  { cost: 400,  name: tr('Frische Farbe'),      desc: tr('Häuser reparieren und bunt streichen'), rep: 10 },
+  { cost: 900,  name: tr('Grüner Treffpunkt'),  desc: tr('Bäume, Blumen, Bänke und Licht'), rep: 20 },
+  { cost: 2000, name: tr('Zukunfts-Upgrade'),   desc: tr('Solardächer, Neonlicht und Spielplatz'), rep: 40 },
 ];
 // w/d/h: Grundfläche und Höhe eines Bauteils in Metern.
 export const PIECES = {
   block: { name: 'Block', icon: '🟦', cost: 10, w: 2, d: 2, h: 1 },
-  wall:  { name: 'Wand', icon: '🧱', cost: 15, w: 4, d: 0.4, h: 3 },
-  door:  { name: 'Türwand', icon: '🚪', cost: 20, w: 4, d: 0.4, h: 3 },
-  floor: { name: 'Platte', icon: '⬜', cost: 20, w: 4, d: 4, h: 0.3 },
-  stairs:{ name: 'Treppe', icon: '🪜', cost: 25, w: 2, d: 4, h: 3 },
-  hut:   { name: 'Hütte', icon: '🏠', cost: 250, w: 6, d: 6, h: 3.3 },
-  tree:  { name: 'Baum', icon: '🌳', cost: 30, w: 1, d: 1, h: 4 },
-  lamp:  { name: 'Neonlampe', icon: '💡', cost: 25, w: 0.5, d: 0.5, h: 3.4 },
-  bench: { name: 'Bank', icon: '🪑', cost: 20, w: 2, d: 0.8, h: 0.6 },
+  wall:  { name: tr('Wand'), icon: '🧱', cost: 15, w: 4, d: 0.4, h: 3 },
+  door:  { name: tr('Türwand'), icon: '🚪', cost: 20, w: 4, d: 0.4, h: 3 },
+  floor: { name: tr('Platte'), icon: '⬜', cost: 20, w: 4, d: 4, h: 0.3 },
+  stairs:{ name: tr('Treppe'), icon: '🪜', cost: 25, w: 2, d: 4, h: 3 },
+  hut:   { name: tr('Hütte'), icon: '🏠', cost: 250, w: 6, d: 6, h: 3.3 },
+  tree:  { name: tr('Baum'), icon: '🌳', cost: 30, w: 1, d: 1, h: 4 },
+  lamp:  { name: tr('Neonlampe'), icon: '💡', cost: 25, w: 0.5, d: 0.5, h: 3.4 },
+  bench: { name: tr('Bank'), icon: '🪑', cost: 20, w: 2, d: 0.8, h: 0.6 },
   sofa:  { name: 'Sofa', icon: '🛋️', cost: 60, w: 2.4, d: 1, h: 0.7 },
-  fence: { name: 'Zaun', icon: '🚧', cost: 8, w: 4, d: 0.3, h: 1.1 },
+  fence: { name: tr('Zaun'), icon: '🚧', cost: 8, w: 4, d: 0.3, h: 1.1 },
   statue:{ name: 'Statue', icon: '🗿', cost: 200, w: 1.4, d: 1.4, h: 3.4 },
 };
 export const bagSize = s => (s.items.bag ? 15 : 6) + (s.skills?.thief || 0) * 2;
@@ -102,12 +103,12 @@ export const sellPrice = p => Math.floor(p * 0.7);
 export const fine = (stars, money) => Math.min(money, 100 * stars);
 export const jobPay = d => Math.round((60 + d * 0.9) / 5) * 5;
 export function title(rep) {
-  if (rep >= 400) return 'Legende der Stadt'; if (rep >= 150) return 'Volksheld';
-  if (rep >= 60) return 'Held des Rostviertels';
-  if (rep >= 15) return 'Guter Nachbar';
-  if (rep > -15) return 'Unbekannt';
-  if (rep > -60) return 'Gauner';
-  return 'Meisterdieb';
+  if (rep >= 400) return tr('Legende der Stadt'); if (rep >= 150) return tr('Volksheld');
+  if (rep >= 60) return tr('Held des Rostviertels');
+  if (rep >= 15) return tr('Guter Nachbar');
+  if (rep > -15) return tr('Unbekannt');
+  if (rep > -60) return tr('Gauner');
+  return tr('Meisterdieb');
 }
 
 export const newWorldState = () => ({ builds: [], owners: {}, levels: {} });
@@ -123,14 +124,16 @@ const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 const id = v => typeof v === 'string' && /^[\w-]{1,24}$/.test(v);
 const house = v => typeof v === 'string' && /^h\d{1,3}$/.test(v), block = v => typeof v === 'string' && /^\d,\d$/.test(v);
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
-export const cleanName = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Spieler';
+export const cleanName = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || NONAME[lang === 'en' ? 1 : 0];
+export const NONAME = ['Spieler', 'Player'];
 export const cleanPiece = p => (p && id(p.id) && has(PIECES, p.t) && num(p.x) && num(p.z) && isLand(p.x, p.z) && num(p.y, 60) && p.y >= 0
   && int(p.r, 0, 3) && int(p.c, 0, 0xffffff) && id(p.o))
   ? { id: p.id, t: p.t, x: p.x, y: p.y, z: p.z, r: p.r, c: p.c, o: p.o } : null;
 
-const thing = v => int(v, 0, 9999) || typeof v === 'string' && /^p[\w-]{1,24}$/.test(v), cleanCells = c => (Array.isArray(c) ? c.slice(0, 600).filter(i => int(i, 0, 5000)) : []);
+const thing = v => int(v, 0, 9999) || typeof v === 'string' && /^p[\w-]{1,24}$/.test(v), MAXC = 20000; // Zellen kommen als Läufe [Start, Länge, …]
+export function cleanCells(c) { const o = []; if (Array.isArray(c)) for (let i = 0; i + 1 < c.length && i < 8000 && o.length < MAXC; i += 2) if (int(c[i], 0, MAXC) && int(c[i + 1], 1, MAXC)) for (let k = 0; k < c[i + 1] && o.length < MAXC; k++) o.push(c[i] + k); return o; }
 export function cleanBroken(o) {
-  const out = {}; if (o && typeof o === 'object') for (const [k, c] of Object.entries(o).slice(0, 1500)) if (/^(\d{1,4}|p[\w-]{1,24})$/.test(k)) { const q = cleanCells(c); if (q.length) out[k] = q; }
+  const out = {}; if (o && typeof o === 'object') for (const [k, c] of Object.entries(o).slice(0, 1500)) if (/^(\d{1,4}|p[\w-]{1,24})$/.test(k)) { if (Array.isArray(c) && c[0] === -1) { out[k] = 'all'; continue; } const q = cleanCells(c); if (q.length) out[k] = q; }
   return out;
 }
 export function cleanEvent(e) {
@@ -141,7 +144,7 @@ export function cleanEvent(e) {
     case 'own': return house(e.h) && (e.pid === null || id(e.pid)) ? { k: 'own', h: e.h, pid: e.pid, name: cleanName(e.name) } : null;
     case 'level': return block(e.b) && int(e.l, 1, 3) ? { k: 'level', b: e.b, l: e.l } : null;
     case 'loot': return house(e.h) && int(e.i, 0, 4) ? { k: 'loot', h: e.h, i: e.i } : null;
-    case 'smash': { const c = cleanCells(e.c); return thing(e.s) && c.length ? { k: 'smash', s: e.s, c } : null; }
+    case 'smash': { const c = Array.isArray(e.c) ? e.c.slice(0, 8000).filter(i => int(i, 0, MAXC)) : []; return thing(e.s) && cleanCells(c).length ? { k: 'smash', s: e.s, c } : null; }
     case 'mend': return thing(e.s) ? { k: 'mend', s: e.s } : null;
     case 'chat': { const text = String(e.text ?? '').slice(0, 120).trim(); return text ? { k: 'chat', name: cleanName(e.name), text } : null; }
     case 'give': return id(e.to) && int(e.amt, 1, 1000) ? { k: 'give', to: e.to, amt: e.amt, name: cleanName(e.name) } : null;
@@ -150,21 +153,29 @@ export function cleanEvent(e) {
     case 'grab': return { k: 'grab' };
     case 'hit': return id(e.to) && int(e.dmg, 1, 100) ? { k: 'hit', to: e.to, dmg: e.dmg } : null;
     case 'ko': return id(e.by) ? { k: 'ko', by: e.by } : null;
+    case 'hav': return int(e.n, 1, 1e7) ? { k: 'hav', n: e.n } : null;
+    case 'sos': return ['bust', 'ko', 'ok'].includes(e.w) ? { k: 'sos', w: e.w } : null;
+    case 'free': return id(e.to) ? { k: 'free', to: e.to, name: cleanName(e.name) } : null;
     case 'team': return int(e.amt, 0, 5000) && int(e.xp, 0, 5000) ? { k: 'team', amt: e.amt, xp: e.xp } : null;
     default: return null;
   }
 }
 // Gemeinsame Runden im Mehrspieler
 export const MODES = {
-  crown: { name: 'Kronenjagd', icon: '👑', dur: 180, how: 'Schnapp dir die Krone und behalte sie. Berühren klaut sie!' },
-  duel:  { name: 'Neon-Duell', icon: '⚔️', dur: 180, how: 'Jeder gegen jeden. Die meisten K. o. gewinnen.' },
-  smash: { name: 'Abriss-Party', icon: '🧨', dur: 120, how: 'Wer richtet den größten Schaden an? Ohne Polizei!' },
-  race:  { name: 'Wettrennen', icon: '🏁', dur: 300, how: 'Gleiches Auto für alle. Wer zuerst im Ziel ist, gewinnt.' },
+  smash: { name: tr('Abriss-Party'), icon: '🧨', dur: 100, co: true, how: tr('Zerlegt zusammen die Stadt! Jede Stufe bringt mehr Zeit und mehr Geld.') },
+  list:  { name: tr('Abrissliste'), icon: '🎯', dur: 270, co: true, how: tr('Bringt gemeinsam alle markierten Gebäude zum Einsturz, bevor die Zeit abläuft.') },
+  crown: { name: tr('Kronenjagd'), icon: '👑', dur: 180, how: tr('Schnapp dir die Krone und behalte sie. Berühren klaut sie!') },
+  duel:  { name: tr('Neon-Duell'), icon: '⚔️', dur: 180, how: tr('Jeder gegen jeden. Die meisten K. o. gewinnen.') },
+  race:  { name: tr('Wettrennen'), icon: '🏁', dur: 300, how: tr('Gleiches Auto für alle. Wer zuerst im Ziel ist, gewinnt.') },
 };
+// Gemeinsames Schadensziel je Stufe. Mehr Spieler, höheres Ziel, aber nicht ganz im gleichen Maß.
+export const smashGoal = (st, n) => Math.round(7000 * 1.5 ** (st - 1) * Math.max(1, n) ** .75 / 500) * 500;
+export const chaosGoal = (l, n) => Math.round(5000 * 1.35 ** (Math.min(l, 20) - 1) * Math.max(1, n) ** .8 / 500) * 500;
+export function cleanTeam(q) { const by = {}; if (q && typeof q === 'object') for (const [p, n] of Object.entries(q.by || {}).slice(0, 64)) if (id(p) && num(n, 1e9)) by[p] = n; return { l: int(q?.l, 1, 999) ? q.l : 1, s: num(q?.s, 1e9) ? Math.max(0, q.s) : 0, by }; }
 export function cleanRound(r) {
   if (!r || typeof r !== 'object' || !has(MODES, r.m) || !['wait', 'run', 'end'].includes(r.ph) || !num(r.left, 1000) || !Array.isArray(r.js) || !Array.isArray(r.at) || !num(r.at[0]) || !num(r.at[1])) return null;
   const sc = {}; for (const [p, n] of Object.entries(r.sc || {}).slice(0, 64)) if (id(p) && num(n, 1e8)) sc[p] = n;
-  return { m: r.m, o: has(D.RACES, r.o) ? r.o : null, by: id(r.by) ? r.by : '', ph: r.ph, left: r.left, js: r.js.filter(id).slice(0, 64), sc, hold: id(r.hold) ? r.hold : null, prot: num(r.prot, 10) ? r.prot : 0, at: [r.at[0], r.at[1]] };
+  return { m: r.m, o: has(D.RACES, r.o) ? r.o : null, by: id(r.by) ? r.by : '', ph: r.ph, left: r.left, js: r.js.filter(id).slice(0, 64), sc, hold: id(r.hold) ? r.hold : null, st: int(r.st, 1, 99) ? r.st : 1, ids: Array.isArray(r.ids) ? r.ids.filter(i => int(i, 0, 9999)).slice(0, 12) : [], prot: num(r.prot, 10) ? r.prot : 0, at: [r.at[0], r.at[1]] };
 }
 export function cleanWorld(w) {
   const out = newWorldState();
