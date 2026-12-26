@@ -7,6 +7,7 @@ import { World, canBuildAt } from '../src/world.js';
 import * as D from '../src/data.js';
 import { encode, decode, newer } from '../src/wire.js';
 import { CHESTS } from '../src/regions.js';
+import { Geo, respray, sameColor } from '../src/models.js';
 
 const world = new World(new THREE.Scene());
 const free = (p, r = .4, y = 0) => { const q = { x: p.x, z: p.z }; return !world.col.push(q, r, y + .5, y + 1.8); };
@@ -117,4 +118,14 @@ test('Teamrunden und Markierungen aus dem Netz werden geprüft', () => {
   const r = L.cleanRound({ m: 'boss', ph: 'run', left: 9, js: ['a'], sc: {}, at: [0, 15], st: 2, ob: [[5, 1, 0, 2, 40, 50, 0], ['x'], [99, 0, 0, 0, 1, 1]], v: [1, 'x', 2] }); assert.ok(r === null || r.ob.every(o => o.every(Number.isFinite) && o[0] <= 11) && r.v.every(Number.isFinite));
   assert.ok(L.cleanRound({ m: 'boss', ph: 'run', left: 9, js: ['a'], sc: {}, at: [0, 15], st: 2, ob: [[5, 1, 0, 2, 40, 50, 0]], v: [1, 2, 0] }).ob.length === 1);
   assert.equal(L.cleanEvent({ k: 'work', i: 99, n: 5 }), null); assert.equal(L.cleanEvent({ k: 'work', i: 0, n: 1e9 }), null); assert.ok(L.cleanEvent({ k: 'work', i: 0, n: 50 })); assert.equal(L.cleanEvent({ k: 'ping', x: 'a', y: 0, z: 0 }), null);
+});
+test('Umlackieren behält die Karosserie, und alle Mitspieler sehen dasselbe Auto', () => {
+  const neu = respray(0xff5c7d, 0x37c8ff); assert.equal(neu & 7, 0xff5c7d & 7); assert.ok(sameColor(neu, 0x37c8ff));
+  const s = { x: 1, y: 0, z: 2, h: 0, v: 'city', vc: neu, c: 0xff5c7a, k: 'none', g: 'bat', w: 0, e: 0, hp: 100 }, back = decode(encode(1, [[1, s]]));
+  assert.equal(back.list[0][1].vc, neu);
+});
+test('Welt ist auf Handy und PC gleich zerlegbar', () => {
+  Geo.lod = .65; const klein = new World(new THREE.Scene()); Geo.lod = 1; const gross = new World(new THREE.Scene());
+  assert.equal(klein.things.size, gross.things.size);
+  for (const [id, S] of gross.things) { const T = klein.things.get(id); assert.equal(T.kind, S.kind); assert.equal(T.parts.length, S.parts.length, `${S.kind} ${S.x},${S.z}`); }
 });

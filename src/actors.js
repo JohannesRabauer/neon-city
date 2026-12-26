@@ -1,10 +1,11 @@
 // Verkehr, Passanten, Tiere und Polizei. Läuft bei jedem Spieler lokal.
 import { tr } from './i18n.js';
 import { VEHICLES, WORLD, COLS, ROWS, blockX, blockZ, roadX, roadZ, clamp, dist, wrapAngle, nearestNode, nextNode, isLand, onIce, terrain } from './logic.js';
-import { makeFigure, makeVehicle, makeAnimal, makeRam, addRider } from './models.js';
+import { makeFigure, makeVehicle, makeAnimal, makeRam, addRider, respray } from './models.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
 const CARC = [0xff5c7a, 0x37c8ff, 0xffd84d, 0x9b5cff, 0xffffff, 0x37e09a, 0xff8a1f];
+const LACK = [...CARC, 0x2f6b58, 0x27407a, 0xf6e7c8, 0x9aa3b5, 0x7a2f3c, 0x3a3f52, 0xb8d8c0, 0xd98a6a], anyLook = c => (c & ~7) | Math.floor(Math.random() * 8);
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export class Vehicle {
@@ -12,7 +13,7 @@ export class Vehicle {
     Object.assign(this, { type, color, x, y: 0, z, h, v: 0, vy: 0, hp: 100, turbo: false, own: null, ai: null, stun: 0, crash: 0, mh: h, slip: 0, air: 0, up: 0, tilt: 0 }, o);
     this.g = g; this.spec = VEHICLES[type]; this.mesh = makeVehicle(type, color); this.bumper(); g.scene.add(this.mesh); if (this.spec.boat) this.y = -.95; this.place(0);
   }
-  paint(g, color) { this.color = color; this.mesh.removeFromParent(); this.mesh = makeVehicle(this.type, color); this.bumper(); g.scene.add(this.mesh); this.place(0); }
+  paint(g, color) { this.color = color = respray(this.color, color); this.mesh.removeFromParent(); this.mesh = makeVehicle(this.type, color); this.bumper(); g.scene.add(this.mesh); this.place(0); }
   bumper() { if (this.ram) this.mesh.add(makeRam(this.spec.r, this.spec.len, this.ram)); }
   place(t) { this.mesh.position.set(this.x, this.y + Math.sin(t * 3 + this.x) * .04 + .05, this.z); this.mesh.rotation.y = this.h; this.mesh.rotation.x = this.tilt; this.mesh.rotation.z = clamp(wrapAngle(this.h - this.mh) * .25, -.2, .2); }
   // Arcade-Fahrphysik. Rückgabe: Stärke eines Aufpralls.
@@ -69,13 +70,13 @@ export class Actors {
   }
   park(p) { this.cars.push(new Vehicle(this.g, p.type, p.color, p.x, p.z, p.h, { free: p.free, home: p, y: p.y || 0 })); }
   addTraffic(type) {
-    const i = Math.floor(rand(0, COLS)), j = Math.floor(rand(0, ROWS + 1)), v = new Vehicle(this.g, type, type === 'police' ? 0xffffff : pick(CARC), 0, 0, Math.PI / 2);
+    const i = Math.floor(rand(0, COLS)), j = Math.floor(rand(0, ROWS + 1)), v = new Vehicle(this.g, type, type === 'police' ? 0xffffff : anyLook(pick(LACK)), 0, 0, Math.PI / 2);
     v.ai = { mode: 'traffic', i: i + 1, j, dx: 1, dz: 0, wait: 0, leg: 1 }; const w = this.lane(v.ai); v.x = w.x - rand(4, 36); v.z = w.z; v.rider = addRider(v.mesh, type, pick(CARC), Math.floor(rand(0, 40))); this.cars.push(v); return v;
   }
   lane(a) { const s = a.leg ? -7 : 7; return { x: roadX(a.i) - a.dz * 3 + a.dx * s, z: roadZ(a.j) + a.dx * 3 + a.dz * s }; }
   addPed() {
-    const p = { c: Math.floor(rand(0, COLS)), r: Math.floor(rand(0, ROWS)), side: Math.floor(rand(0, 4)), dir: pick([1, -1]), sp: rand(1.4, 2.4), ph: rand(0, 6), look: Math.floor(rand(0, 40)), down: 0, y: 0, h: 0 };
-    p.fig = makeFigure(p.c < 3 ? pick([0xd9a066, 0x8fb58f, 0x7d9cc9]) : p.c < 6 ? pick(CARC) : pick([0xffffff, 0xffd84d, 0xb79bff]), pick([0x27304f, 0x5b3fa8, 0x3a6b8c]), p.look);
+    const p = { c: Math.floor(rand(0, COLS)), r: Math.floor(rand(0, ROWS)), side: Math.floor(rand(0, 4)), dir: pick([1, -1]), sp: rand(1.4, 2.4), ph: rand(0, 6), look: Math.floor(rand(0, 210)), down: 0, y: 0, h: 0 };
+    p.fig = makeFigure(p.c < 3 ? pick([0xd9a066, 0x8fb58f, 0x7d9cc9]) : p.c < 6 ? pick([...CARC, 0x3a3f52, 0xf6e7c8, 0x7fae8a]) : pick([0xffffff, 0xffd84d, 0xb79bff, 0xf2c9d8, 0x9fc4e8]), pick([0x27304f, 0x5b3fa8, 0x3a6b8c, 0x7a6a55, 0x2f2f38, 0x8a4a4a, 0xc9b48a]), p.look);
     const t = this.corner(p, p.side), u = this.corner(p, p.side + 1), k = Math.random(); p.x = t.x + (u.x - t.x) * k; p.z = t.z + (u.z - t.z) * k; this.g.scene.add(p.fig); this.peds.push(p);
   }
   corner(p, s) { const k = ((s % 4) + 4) % 4; return { x: blockX(p.c) + (k === 0 || k === 3 ? -17.6 : 17.6), z: blockZ(p.r) + (k < 2 ? -17.6 : 17.6) }; }

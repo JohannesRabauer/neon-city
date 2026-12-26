@@ -1,6 +1,7 @@
 // Zerstörung im Spiel: Rammen, Trümmer, Einstürze, Autowracks, Schadenssumme und Wiederaufbau.
 import { tr } from './i18n.js';
 import * as THREE from 'three';
+import { surface, KINDS } from './surface.js';
 import { Geo, makeVehicle, dispose } from './models.js';
 import { open, kill, support, redraw, mend, mesh, copyParts, cellPos, rest, near, clumps, pack } from './break.js';
 import { WANTED, INSURE } from './data.js';
@@ -16,7 +17,7 @@ export class Wreck {
     this.g = g; this.live = new Set(); this.flying = []; this.fallers = []; this.heat = 0; this.bill = 0; this.coll = 0; this.chain = { n: 0, sum: 0, t: 0 }; this.slow = 0; this.tick = 0; this.lost = []; this.fuel = []; g.world.wheelS.biz = 'wheel'; for (const S of g.world.things.values()) if (S.kind === 'synd') S.biz = 'tower'; this.biz = {}; for (const S of g.world.things.values()) if (S.biz) this.biz[S.biz] = S;
     this.N = small ? 520 : 1700; this.D = small ? 60 : 150; this.small = small; this.P = 60; this.o = new THREE.Object3D(); this.col = new THREE.Color();
     const inst = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; for (let i = 0; i < n; i++) { m.setMatrixAt(i, HIDE); m.setColorAt(i, this.col.set(0xffffff)); } g.scene.add(m); return m; };
-    this.bits = Array.from({ length: this.N }, () => ({ t: 0 })); this.bm = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), this.N); this.bm.castShadow = !small; this.bi = 0;
+    this.bits = Array.from({ length: this.N }, () => ({ t: 0 })); this.bm = inst(new THREE.BoxGeometry(1, 1, 1).setAttribute('kind', new THREE.BufferAttribute(new Float32Array(24).fill(Object.keys(KINDS).indexOf('rock')), 1)), surface(new THREE.MeshLambertMaterial()), this.N); this.bm.castShadow = !small; this.bi = 0;
     this.puffs = Array.from({ length: this.D }, () => ({ t: 0 })); this.dm = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: .5, depthWrite: false }), this.D); this.di = 0;
     this.scrap = Array.from({ length: this.P }, () => ({ t: 0 })); this.sm = inst(new THREE.OctahedronGeometry(.34), new THREE.MeshBasicMaterial(), this.P); this.si = 0;
   }

@@ -10,13 +10,14 @@ import { Quests } from './quests.js';
 import { animateCoast } from './coast.js';
 import { animateRegions } from './regions.js';
 import { setStation, STATIONS } from './music.js';
-import { makeFigure, makeVehicle, makePiece, dispose, addHat, makeGun, SEAT } from './models.js';
+import { Geo, makeFigure, makeVehicle, makePiece, dispose, addHat, makeGun, SEAT } from './models.js';
 import { Input } from './input.js';
 import { Net, cleanCode } from './net.js';
 import { Party, nearFree } from './party.js';
 import { FLAG } from './wire.js';
 import { Wreck } from './wreck.js';
 import { Show } from './show.js';
+import { loadSurfaces } from './surface.js';
 import { UI, PAINT, usd } from './ui.js';
 import { sfx, unlock, hum } from './audio.js';
 
@@ -36,12 +37,12 @@ export class Game {
     this.me = L.cleanPlayer(raw?.me); this.home0 = L.cleanWorld(raw?.world); this.pid = this.me.pid;
     this.time = 0; this.playing = false; this.job = null; this.way = null; this.car = null; this.task = null; this.building = null; this.yaw = 0; this.pitch = .32; this.idle = 9; this.tick = 0; this.rentT = 60; this.saveT = 5; this.pedT = 0;
     this.last = raw?.t || 0; this.nitro = 1; this.breath = 1; this.swim = null; this.pings = []; this.follow = null; this.call = null; this.buff = { nitro: 0, power: 0, xp: 0 }; this.lock = false; this.ride = null; this.combo = { drift: 0, idle: 0 }; this.hurtT = 0; this.level = D.levelOf(this.me.xp); this.hp = this.maxHp();
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !SMALL, powerPreference: 'high-performance' });
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !SMALL, powerPreference: 'high-performance' }); { const t = performance.now(); loadSurfaces(SMALL, r.capabilities.getMaxAnisotropy()); this.texMs = performance.now() - t; }
     this.ratio = Math.min(devicePixelRatio, SMALL ? 1.5 : 2); r.setPixelRatio(this.ratio); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     const s = this.scene = new THREE.Scene(); 
     this.camera = new THREE.PerspectiveCamera(62, 1, .3, 1500);
     const sun = this.sun = new THREE.DirectionalLight(0xfff3dc, 1.8); sun.castShadow = true; sun.shadow.mapSize.setScalar(SMALL ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 190 }); sun.shadow.normalBias = .06; sun.shadow.bias = -.0006; s.add(sun, sun.target); this.fx = new Atmos(this, SMALL);
-    this.world = new World(s); this.world.apply(this.home0);
+    Geo.lod = SMALL ? .65 : 1; this.world = new World(s); this.world.apply(this.home0);
     this.pl = { x: this.me.x, y: 0, z: this.me.z, vy: 0, h: 0, ph: 0, ground: true, sy: 0 }; this.world.col.push(this.pl, .45, .5, 1.9); if (L.onRoad(this.pl.x, this.pl.z)) Object.assign(this.pl, L.START);
     this.fight = new Combat(this); this.wreck = new Wreck(this, SMALL);
     this.actors = new Actors(this, SMALL); this.q = new Quests(this); this.setFigure(); this.setPet(); this.cells();

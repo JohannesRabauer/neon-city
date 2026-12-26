@@ -1,11 +1,12 @@
 // Himmel, Tageszeit, Meer, Regen, Funken, Luftverkehr und Leuchteffekte.
 import { SEA, isLand } from './logic.js';
 import * as THREE from 'three';
+import { U as SKY } from './surface.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { GLOW, NIGHT, SIGNS } from './models.js';
+import { Geo, GLOW, NIGHT, SIGNS } from './models.js';
 
 // Stunde, oben, Mitte, Horizont, Himmelslicht, Bodenlicht, Stärke, Sonne, Stärke, Nacht, Meer
 const KEYS = [
@@ -59,7 +60,7 @@ export class Atmos {
     const rg = this.rg = new THREE.BufferGeometry(); this.rp = new Float32Array(N_RAIN * 6); this.rs = Array.from({ length: N_RAIN }, () => [(Math.random() - .5) * 44, Math.random() * 24, (Math.random() - .5) * 44]); rg.setAttribute('position', new THREE.BufferAttribute(this.rp, 3));
     this.rainMesh = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xb8d8ff, transparent: true, opacity: .4, depthWrite: false })); this.rainMesh.frustumCulled = false; this.rainMesh.visible = false; s.add(this.rainMesh);
     // Luftverkehr zwischen den Türmen
-    const n = this.nFly = small ? 40 : N_FLY; this.fly = new THREE.InstancedMesh(new THREE.BoxGeometry(1.7, .7, 4), new THREE.MeshLambertMaterial(), n); this.flyL = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, .25, 4.3), new THREE.MeshBasicMaterial(), n); this.fly.frustumCulled = this.flyL.frustumCulled = false;
+    const n = this.nFly = small ? 40 : N_FLY; this.fly = new THREE.InstancedMesh(new Geo().hull(0, [[2, 0, .55], [1.1, .3, .8], [.3, .72, .6], [-.9, .74, .6], [-2, .35, .7], [-1.9, -.2, .75], [1.7, -.22, .65]], 0xffffff).build(), new THREE.MeshLambertMaterial(), n); this.flyL = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, .25, 4.3), new THREE.MeshBasicMaterial(), n); this.fly.frustumCulled = this.flyL.frustumCulled = false;
     this.lanes = Array.from({ length: n }, (_, i) => { const ax = i % 2, k = Math.floor(Math.random() * (ax ? 10 : 6)), dir = i % 4 < 2 ? 1 : -1; this.fly.setColorAt(i, A.set([0xffffff, 0x9b5cff, 0xff5ca8, 0x37c8ff][i % 4])); this.flyL.setColorAt(i, A.set(dir > 0 ? 0x19f0ff : 0xff2f8f)); return { ax, dir, c: (ax ? (k - 4.5) : (k - 2.5)) * 50 + dir * 4, y: 34 + (i % 5) * 9, p: Math.random() * 700 - 350, s: 16 + Math.random() * 14 }; }); s.add(this.fly, this.flyL);
     this.composer = null;
   }
@@ -77,7 +78,7 @@ export class Atmos {
   update(dt) {
     const g = this.g, me = g.me, cam = g.camera.position; this.t += dt; me.tod = (me.tod + clockSpeed(me.tod) * dt) % 24; const h = me.tod; let i = 0; while (h >= KEYS[i + 1][0]) i++; const a = KEYS[i], b = KEYS[i + 1], f = (h - a[0]) / (b[0] - a[0]), mix = (k, o) => o.set(a[k]).lerp(B.set(b[k]), f), num = k => a[k] + (b[k] - a[k]) * f, U = this.sky.material.uniforms, W = this.sea.material.uniforms;
     if ((this.rainT -= dt) < 0) { this.rainOn = !this.rainOn; this.rainT = this.rainOn ? 50 + Math.random() * 40 : 260 + Math.random() * 240; } this.rain += ((this.rainOn ? 1 : 0) - this.rain) * Math.min(1, dt * .4);
-    mix(1, U.top.value); mix(2, U.mid.value); mix(3, U.hor.value); g.scene.fog.color.copy(U.hor.value).lerp(U.mid.value, .35); W.hor.value.copy(U.hor.value); W.mid.value.copy(U.mid.value); mix(10, W.deep.value); mix(4, this.hemi.color); mix(5, this.hemi.groundColor); this.hemi.intensity = num(6); mix(7, g.sun.color); g.sun.intensity = num(8) * (1 - this.rain * .35);
+    mix(1, U.top.value); SKY.skyHi.value.copy(U.top.value).lerp(U.mid.value, .5); SKY.skyLo.value.copy(U.hor.value); mix(2, U.mid.value); mix(3, U.hor.value); g.scene.fog.color.copy(U.hor.value).lerp(U.mid.value, .35); W.hor.value.copy(U.hor.value); W.mid.value.copy(U.mid.value); mix(10, W.deep.value); mix(4, this.hemi.color); mix(5, this.hemi.groundColor); this.hemi.intensity = num(6); mix(7, g.sun.color); g.sun.intensity = num(8) * (1 - this.rain * .35);
     const n = this.night = num(9), disc = h > 15.6 && h < 20.6 ? Math.min(1, (h - 15.6) / 1.2, (20.6 - h) / .7) : h > 5 && h < 8 ? 0 : 0, sy = .42 - (h - 15.6) * .098; U.sun.value.set(-.22, sy, 1); W.sun.value.set(-.22, 0, 1); U.disc.value = W.disc.value = disc; U.t.value = W.t.value = this.t; U.night.value = W.night.value = n;
     this.sky.position.copy(cam); this.sea.position.x = cam.x; this.sea.position.z = cam.z; g.scene.fog.near = 90 - this.rain * 50; g.scene.fog.far = 720 - this.rain * 330;
     // Unter Wasser: blaugrüner Nebel, kein Himmel, dafür der Meeresgrund

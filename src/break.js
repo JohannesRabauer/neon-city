@@ -46,8 +46,8 @@ export function showParts(S) { for (const p of S.parts) { if (!p.save || !live(p
 // Kopie der Originalteile als freies Objekt (für umgefahrene Laternen, Palmen ...)
 export function copyParts(S, cy) {
   const o = new THREE.Group(), by = new Map(); for (const p of S.parts) if (live(p) && p.type !== 'pool') { const m = p.ref.mesh.material; if (m === MAT || m === GLOW) by.has(m) ? by.get(m).push(p) : by.set(m, [p]); }
-  for (const [mat, ps] of by) { const P = [], N = [], C = [], I = []; for (const p of ps) { const A = p.ref.mesh.geometry.attributes, off = P.length / 3; for (let i = p.s; i < p.s + p.n; i++) { P.push((p.save ? p.save[(i - p.s) * 3] : A.position.getX(i)) - S.x, (p.save ? p.save[(i - p.s) * 3 + 1] : A.position.getY(i)) - cy, (p.save ? p.save[(i - p.s) * 3 + 2] : A.position.getZ(i)) - S.z); N.push(A.normal.getX(i), A.normal.getY(i), A.normal.getZ(i)); C.push(A.color.getX(i), A.color.getY(i), A.color.getZ(i)); } const X = p.ref.mesh.geometry.index; for (let i = p.i; i < p.i + p.m; i++) I.push(X.getX(i) - p.s + off); }
-    const g = new Geo(); g.p = P; g.n = N; g.c = C; g.i = I; o.add(g.mesh(mat)); }
+  for (const [mat, ps] of by) { const P = [], N = [], C = [], I = [], K = []; for (const p of ps) { const A = p.ref.mesh.geometry.attributes, off = P.length / 3; for (let i = p.s; i < p.s + p.n; i++) { P.push((p.save ? p.save[(i - p.s) * 3] : A.position.getX(i)) - S.x, (p.save ? p.save[(i - p.s) * 3 + 1] : A.position.getY(i)) - cy, (p.save ? p.save[(i - p.s) * 3 + 2] : A.position.getZ(i)) - S.z); N.push(A.normal.getX(i), A.normal.getY(i), A.normal.getZ(i)); C.push(A.color.getX(i), A.color.getY(i), A.color.getZ(i)); K.push(A.kind.getX(i) + 1); } const X = p.ref.mesh.geometry.index; for (let i = p.i; i < p.i + p.m; i++) I.push(X.getX(i) - p.s + off); }
+    const g = new Geo(); g.p = P; g.n = N; g.c = C; g.i = I; g.k = K; o.add(g.mesh(mat)); }
   return o;
 }
 export function open(S, col) {
@@ -55,14 +55,15 @@ export function open(S, col) {
   const P = S.pieces = [], cells = new Set(), wall = S.wall = new Set(), g = S.grid;
   for (const p of S.parts) {
     if (!live(p)) continue; const glow = p.ref.mesh.material !== MAT;
-    if (p.type === 'box') { const [,,,,,, c, m] = p.b, vol = pop(m) > 3 || (m & 63) === 48; for (const b of p.ref.mesh.material.blending === THREE.AdditiveBlending ? [p.b] : hollow(p.b, S, false, glow)) { const M = b[7] ?? 63; clip(S, b, (cell, q, cut) => { P.push({ cell, ref: p.ref, b: q, c: b[6] ?? c, m: M & ~cut, cut: vol ? cut : 0 }); if (!glow) cells.add(cell); }); } }
-    else if (p.type === 'gable') { const [x, y, z, w, h, d, c] = p.b; for (let i = 0; i < g.nx; i++) { const a = i ? g.xs[i - 1] : x - w / 2, e = i < g.nx - 1 ? g.xs[i] : x + w / 2, cell = cellId(S, (a + e) / 2, y + h, z + .01); P.push({ cell, ref: p.ref, gable: [(a + e) / 2, y, z, e - a, h, d, c] }); cells.add(cell); } }
+    if (p.type === 'box') { const [,,,,,, c, m] = p.b, vol = pop(m) > 3 || (m & 63) === 48; for (const b of p.ref.mesh.material.blending === THREE.AdditiveBlending ? [p.b] : hollow(p.b, S, false, glow)) { const M = b[7] ?? 63; clip(S, b, (cell, q, cut) => { P.push({ cell, ref: p.ref, b: q, mk: (b[6] ?? c) === c ? p.mk : '', c: b[6] ?? c, m: M & ~cut, cut: vol ? cut : 0 }); if (!glow) cells.add(cell); }); } }
+    else if (p.type === 'gable') { const [x, y, z, w, h, d, c] = p.b; for (let i = 0; i < g.nx; i++) { const a = i ? g.xs[i - 1] : x - w / 2, e = i < g.nx - 1 ? g.xs[i] : x + w / 2, cell = cellId(S, (a + e) / 2, y + h, z + .01); P.push({ cell, ref: p.ref, mk: p.mk, gable: [(a + e) / 2, y, z, e - a, h, d, c] }); cells.add(cell); } }
     else P.push({ cell: p.type === 'pool' ? -1 : cellId(S, ...p.mid), ref: p.ref, raw: p });
   }
   for (const c of S.solids) col.remove(c); S.bits = [];
   for (const c of S.solids) for (const b of hollow([(c.x0 + c.x1) / 2, c.y0, (c.z0 + c.z1) / 2, c.x1 - c.x0, c.y1 - c.y0, c.z1 - c.z0, 0], S, true)) clip(S, b, (cell, q) => {
     const n = Colliders.box(...q.slice(0, 6)), l = Math.floor(cell / g.nx / g.nz), lo = l ? g.ys[l - 1] : 0, hi = l < g.ny - 1 ? g.ys[l] : Math.max(lo + 1, S.h); n.S = S; n.cell = cell; col.add(n); S.bits.push(n); cells.add(cell); if (q[4] > (hi - lo) * .55) wall.add(cell);
   });
+  for (const p of P) if (p.raw && p.cell >= 0 && !cells.has(p.cell)) { const [a, b, c] = cellPos(S, p.cell); let m = 1e9; for (const q of cells) { const [u, v, w] = cellPos(S, q), d = Math.hypot(u - a, v - b, w - c); if (d < m) { m = d; p.cell = q; } } } // Zierteile außerhalb hängen am nächsten Mauerstück
   S.cells = cells; S.by = new Map(); S.chunks = new Map(); S.fresh = new Set(); S.over = new Map();
   for (const p of P) { p.ch = p.cell < 0 ? -1 : chunk(g, p.cell); const a = S.by.get(p.cell), b = S.chunks.get(p.ch); a ? a.push(p) : S.by.set(p.cell, [p]); if (b) b.push(p); else { S.chunks.set(p.ch, [p]); S.fresh.add(p.ch); } }
   S.hang.forEach(q => { q.cell = cellId(S, q.x, q.y, q.z); }); if (S.loose === undefined) S.loose = support(S).fall; S.pin = S.loose.length ? new Set(S.loose) : null; hideParts(S);
@@ -74,8 +75,8 @@ export const near = (S, c) => (S.grid ? around(S.grid, c).filter(n => S.cells.ha
 export function mesh(S, all = false, list = S.pieces) { // Gruppe je Ursprungsnetz
   const by = new Map(), g = S.grid, dead = S.dead; if (!g) return by;
   for (const p of list) {
-    if (p.cell < 0 ? S.razed || all : dead[p.cell]) continue; let G = by.get(p.ref); if (!G) by.set(p.ref, G = new Geo());
-    if (p.gable) G.gable(...p.gable); else if (p.raw) { const r = p.raw, A = r.ref.mesh.geometry, off = G.p.length / 3; for (const v of r.save) G.p.push(v); for (let i = r.s * 3; i < (r.s + r.n) * 3; i++) { G.n.push(A.attributes.normal.array[i]); G.c.push(A.attributes.color.array[i]); } for (let i = r.i; i < r.i + r.m; i++) G.i.push(A.index.getX(i) - r.s + off); }
+    if (p.cell < 0 ? S.razed || all : dead[p.cell]) continue; let G = by.get(p.ref); if (!G) by.set(p.ref, G = new Geo()); G.as(p.mk);
+    if (p.gable) G.gable(...p.gable); else if (p.raw) { const r = p.raw, A = r.ref.mesh.geometry, off = G.p.length / 3; for (const v of r.save) G.p.push(v); for (let i = r.s * 3; i < (r.s + r.n) * 3; i++) { G.n.push(A.attributes.normal.array[i]); G.c.push(A.attributes.color.array[i]); } for (let i = r.s; i < r.s + r.n; i++) G.k.push(A.attributes.kind.array[i] + 1); for (let i = r.i; i < r.i + r.m; i++) G.i.push(A.index.getX(i) - r.s + off); }
     else { let m = p.m; if (p.cut) { const i = p.cell % g.nx, j = Math.floor(p.cell / g.nx) % g.nz, l = Math.floor(p.cell / g.nx / g.nz); for (const [k, a, b, c] of NB) if (p.cut & (1 << k)) { const u = i + a, v = l + b, w = j + c; if (u < 0 || v < 0 || w < 0 || u >= g.nx || v >= g.ny || w >= g.nz || dead[u + g.nx * (w + g.nz * v)]) m |= 1 << k; } } if (m) G.box(...p.b, p.c, m); }
   }
   return by;

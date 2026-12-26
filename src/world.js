@@ -6,7 +6,8 @@ import { buildRegions } from './regions.js';
 import { makeThing, mend, kill } from './break.js';
 import { Colliders } from './physics.js';
 import { furnish } from './interiors.js';
-import { Geo, group, palmInto, dispose, treeInto, makeLoot, makePiece, pieceBoxes, rotXZ, staticFigure, label, neonSign, PX, NX, PZ, NZ } from './models.js';
+import { flowers, houseLook, houseDetail, garden, towerLook, SHOPLOOK, shopDetail, streets, villaLook, villaDetail, villaGarden, hedgeTop } from './detail.js';
+import { Geo, group, palmInto, dispose, treeInto, makeLoot, makePiece, pieceBoxes, rotXZ, staticFigure, label, neonSign, hash, PX, NX, PZ, NZ } from './models.js';
 
 // Boden und Teppich je Laden
 const FLOOR = { bank: [0xe9dcc3, 0x8c2f4a], workshop: [0x9aa3bd, 0x7c86a5], courier: [0xe3c9a4, 0xd0ac7c], style: [0xf6d3e4, 0xff8fc4], arcade: [0x4a3d8f, 0x7a3dc0], police: [0xc3d0ee, 0x5f82d8], market: [0xe6f2dc, 0xbfe3b0], pets: [0xf3dfba, 0x9ed8f0], clinic: [0xd8f3ec, 0xa5e6d2], guns: [0x8b90ab, 0xc0553c], dealer: [0xd5daf0, 0xff9ccf], pawn: [0xd9c4f2, 0x8a5bd0], club: [0x2b2360, 0], burger: [0xffe3b8, 0xff9d5c] };
@@ -16,8 +17,7 @@ export const SHOPS = {
   '3,0': ['bank', 'NOVA BANK', 0xffc400, '🏦'], '5,0': ['guns', 'BLASTER & CO', 0xff5c3a, '🔫'], '5,3': ['club', 'CLUB VEX', 0xff3df2, '🎧'], '3,4': ['arcade', tr('SPIELHALLE'), 0x19c8ff, '🕹️'], '4,4': ['clinic', tr('KLINIK'), 0x37e09a, '🏥'], '5,4': ['burger', 'HYPERBURGER', 0xffa21f, '🍔'],
   '4,3': ['pets', tr('TIERHEIM'), 0x37c8ff, '🐶'], '3,3': ['style', tr('STYLE-SHOP'), 0xff5c7a, '👕'],
 };
-const PASTEL = [0xd9c6b0, 0xcdbfae, 0xc4c9c0, 0xd8bfae, 0xc9c3cf], BRIGHT = [0xffb35c, 0x6fe3c1, 0xff8fb1, 0x8fb8ff, 0xffe066, 0xb79bff];
-const TOWER = [0xeaf2ff, 0xffe3f1, 0xdff9f4, 0xfff1d6, 0xe9e2ff], NEON = [0x19f0ff, 0xff3df2, 0x37ff9f, 0xffd84d, 0x9b5cff];
+const NEON = [0x19f0ff, 0xff3df2, 0x37ff9f, 0xffd84d, 0x9b5cff];
 const T = .3, DOOR = 2.6;
 
 export class World {
@@ -36,7 +36,7 @@ export class World {
       else if (key === '4,2') this.plaza(x, z);
       else this.towers(x, z);
     }
-    this.lamps(); buildCoast(this); buildRegions(this); this.obj();
+    this.lamps(); buildCoast(this); buildRegions(this); this.obj(); streets(this, group); this.obj();
   }
   // Beginnt ein zerstörbares Ding: alles, was danach gebaut wird, gehört dazu. Ohne Angaben endet es.
   obj(kind, x, z, w, d, h, o) { if (!kind) return (Geo.tag = null); const S = makeThing(o?.id ?? this.tn++, kind, { x, z, w, d, h, ...o }); this.things.set(S.id, S); return (Geo.tag = S); }
@@ -66,8 +66,8 @@ export class World {
     const g = new Geo(), e = new Geo(), n = new Geo();
     for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) for (const s of [-1, 1]) {
       const x = blockX(c) + s * 18.4, z = blockZ(r) + s * 8; this.obj('lamp', x, z, .5, .5, 5); n.pool(x + s * 2.6, .07, z, 6, 7.5, NEON[(c + r) % 5], .5).pool(x - s * 2, .13, z, 3.4, 4.5, NEON[(c + r) % 5], .3);
-      g.box(x, 0, z, .22, 5, .22, 0x4a567c).box(x + s * .7, 4.9, z, 1.7, .14, .3, 0x4a567c);
-      e.box(x + s * 1.2, 4.76, z, .8, .14, .34, NEON[(c + r) % 5]); this.solid(x, 0, z, .22, 5, .22); this.obj();
+      const st = c < 3 ? 0 : c < 6 ? 1 : 2, lc = [0x5a4f4a, 0x4a567c, 0x2f3a3a][st], ln = NEON[(c + r) % 5]; g.as('fine').cyl(x, 0, z, .14, .2, .5, lc, 9).cyl(x, .5, z, .07, .1, 4.4, lc, 8);
+      if (st === 1) { g.cyl(x + s * .75, 4.9, z, .06, .06, 1.6, lc, 7, 'x').ball(x, 4.95, z, .12, .12, .12, lc, 8, 5).rbox(x + s * 1.35, 4.86, z, 1, .14, .36, lc, .05); e.rbox(x + s * 1.35, 4.78, z, .84, .1, .28, ln, .03); } else if (!st) { g.cyl(x + s * .45, 4.85, z, .045, .045, 1, lc, 6, 'x').cyl(x + s * .95, 4.5, z, .42, .1, .34, lc, 11); e.ball(x + s * .95, 4.5, z, .2, .2, .2, ln, 9, 6); } else { g.ball(x, 5, z, .16, .12, .16, lc, 8, 5).cyl(x, 5.62, z, .34, .06, .16, lc, 10); e.ball(x, 5.36, z, .3, .3, .3, ln, 11, 7); } g.as(); this.solid(x, 0, z, .22, 5, .22); this.obj();
     }
     this.scene.add(group(g, e, true, n));
   }
@@ -111,25 +111,19 @@ export class World {
     if (block.decor) dispose(block.decor);
     block.houses.forEach(b => {
       if (b.shell) dispose(b.shell);
-      const g = new Geo(), e = new Geo(), f = b.f, front = b.z + f * b.d / 2;
-      const wall = level ? BRIGHT[b.n % 6] : PASTEL[b.n % 5]; Geo.tag = b.S; Geo.skin = true; this.roomLook(b, g, wall);
-      g.gable(b.x, b.h, b.z, b.w + 1, 1.9, b.d + 1, level ? 0xff6b5c : 0x9c7f70);
-      for (const s of [-1, 1]) g.box(b.x + s * 3, 1, front, 1.4, 1.2, .4, 0x9be8ff).box(b.x + s * 3, .85, front, 1.7, .15, .6, 0xffffff);
-      const back = b.z - f * b.d / 2; for (const s of [-1, 1]) { g.box(b.x + s * 2.6, 1.1, back, 1.5, 1.1, .4, 0x9be8ff).box(b.x + s * 2.6, .95, back, 1.8, .15, .55, 0xffffff).box(b.x + s * b.w / 2, 1.1, b.z + f * 1.6, .4, 1.1, 1.5, 0x9be8ff).box(b.x + s * b.w / 2, .95, b.z + f * 1.6, .55, .15, 1.8, 0xffffff); }
-      g.box(b.x - 2.7, 4, b.z - f * 1.8, .8, 1.8, .8, level ? 0xffffff : 0x8a6f63).box(b.x - 2.7, 5.8, b.z - f * 1.8, 1, .18, 1, 0x56607a).box(b.x - 1.42, 0, front, .16, 2.75, .44, level ? 0xffd84d : 0x7d6656).box(b.x + 1.42, 0, front, .16, 2.75, .44, level ? 0xffd84d : 0x7d6656);
-      if (!level) g.box(b.x + 3, 1.4, front, 1.8, .2, .5, 0x8a6a50).box(b.x - 2.2, 3, front, 1.6, .4, .36, 0x9c8878).box(b.x + b.w / 2, .6, b.z, .4, 1, 2, 0x9c8878);
-      else g.box(b.x - 1.6, 0, front, .25, 2.7, .42, 0xffffff).box(b.x + 1.6, 0, front, .25, 2.7, .42, 0xffffff);
-      if (level > 2) { e.box(b.x, 2.95, front + f * .2, b.w, .14, .1, NEON[b.n % 5]); g.box(b.x, 5.2, b.z, 5, .12, 3.4, 0x2456c8).box(b.x, 4.6, b.z, .3, .7, .3, 0xffffff); }
+      const g = new Geo(), e = new Geo(), f = b.f, front = b.z + f * b.d / 2, back = b.z - f * b.d / 2;
+      const [mat, wall] = houseLook(b, level); Geo.tag = b.S; Geo.skin = true; g.as(mat); this.roomLook(b, g, wall); g.as(); houseDetail(b, g, e, level);
       const nt = new Geo(); for (const s of [-1, 1]) if (level || (b.n + s) % 3) nt.box(b.x + s * 3, 1.05, front + f * .22, 1.3, 1.1, .02, 0xffb45c, f > 0 ? 16 : 32).box(b.x + s * 2.6, 1.15, back - f * .22, 1.4, 1, .02, 0xffb45c, f > 0 ? 32 : 16); nt.pool(b.x, .12, front + f * 2, 4.5, 2.6, level > 2 ? NEON[b.n % 5] : 0xffa04a, level ? .55 : .25);
       b.shell = group(g, e, true, nt); this.scene.add(b.shell); Geo.tag = null; Geo.skin = false; if (mark[b.S.id]) { const lost = kill(b.S, mark[b.S.id], this.col); if (lost.length) b.S.dirty = true; }
     });
     const g = new Geo(), e = new Geo(); deco('board', x, z, 2.6, .5, 2.4); this.solid(x, 0, z, 2.6, 2.2, .3, block.extra);
     g.box(x - 1.1, 0, z, .18, 2.2, .18, 0x4a567c).box(x + 1.1, 0, z, .18, 2.2, .18, 0x4a567c).box(x, 1.1, z, 2.6, 1.2, .2, 0xffffff);
     for (let i = 0; i < 3; i++) for (const s of [-1, 1]) (i < level ? e : g).box(x - .75 + i * .75, 1.4, z + s * .12, .55, .6, .06, i < level ? 0x37ff9f : 0xb9c0d6);
-    if (!level) for (const [a, b, s] of [[-4, 3, 1], [3.4, -3.8, 1.3], [-3.5, -5, .8]]) { deco('junk', x + a, z + b, s, s, s * .7); g.box(x + a, 0, z + b, s, s * .7, s, 0x8c7f77).box(x + a + .8, 0, z + b + .3, .6, .5, .6, 0x6f7a92); this.solid(x + a, 0, z + b, s, s * .7, s, block.extra); }
+    garden(this, block, g, e, level, deco);
+    if (!level) for (const [a, b, s] of [[-4, 3, 1], [3.4, -3.8, 1.3], [-3.5, -5, .8]]) { deco('junk', x + a, z + b, s, s, s * .7); g.as('wood').rbox(x + a, 0, z + b, s, s * .7, s, 0xa08468, .04).as('fine').cyl(x + a + .8, 0, z + b + .3, .28, .32, .55, 0x6f7a92, 10).as(); this.solid(x + a, 0, z + b, s, s * .7, s, block.extra); }
     if (level > 1) for (const [a, b] of [[-3, 12], [3, -12], [-13, 0], [13, 0]]) {
       deco('tree', x + a, z + b, .6, .6, 4); treeInto(g, x + a, z + b); this.solid(x + a, 0, z + b, .5, 3, .5, block.extra);
-      g.box(x + a * .55, .4, z + b * .55, 1.8, .15, .7, 0xffb35c).box(x + a * .55, 0, z + b * .55, 1.4, .4, .4, 0x4a567c);
+      g.as('wood').rbox(x + a * .55, .4, z + b * .55, 1.8, .12, .7, 0xd99a5a, .04).as().box(x + a * .55, 0, z + b * .55, 1.4, .4, .4, 0x4a567c);
       for (let k = 0; k < 4; k++) g.box(x + a * .8 + k * .5 - .7, 0, z + b * .8 + 1, .25, .4, .25, [0xff5c9a, 0xffe066, 0x9b5cff, 0xffffff][k]);
     }
     if (level > 2) {
@@ -146,19 +140,13 @@ export class World {
   }
   villa(x, z) {
     const b = this.register({ kind: 'villa', x, z: z - 6, w: 22, d: 14, h: 4.6, f: 1 }), g = new Geo(), e = new Geo(), inn = new Geo(), ie = new Geo();
-    b.S = this.obj('villa', x, b.z, 22, 14, 9.2, { ys: [4.6], b }); const acc = NEON[b.n % 5], wall = [0xffffff, 0xfff4e2, 0xeaf4ff, 0xffeef6][b.n % 4], cz = b.z, front = cz + 7;
-    this.room(b, g, inn, wall, 0xfdf6ff);
-    g.box(x, 4.6, cz, 23.4, .4, 15.4, 0x44507a).box(x - 3, 5, cz - 1, 14, 3.8, 10, wall).box(x - 3, 8.8, cz - 1, 15, .4, 11, 0x44507a);
-    this.solid(x - 3, 5, cz - 1, 14, 4.2, 10);
-    g.box(x - 3, 5.6, cz + 4, 11, 2.2, .3, 0x9be8ff);
-    for (const s of [-1, 1]) { g.box(x + s * 6.4, .8, front, 6, 2.8, .4, 0x9be8ff).box(x + s * 2.2, 0, front + 1.6, .5, 4.6, .5, 0xffffff); this.solid(x + s * 2.2, 0, front + 1.6, .5, 4.6, .5); }
-    for (const s of [-1, 1]) for (const q of [-3.4, 2.6]) g.box(x + s * 11, .9, cz + q, .4, 2.4, 3.6, 0x9be8ff); for (const q of [-7.4, 0, 7.4]) g.box(x + q, 1.2, cz - 7, 4.6, 2, .4, 0x9be8ff); for (const s of [-1, 1]) g.box(x - 3 + s * 7, 5.8, cz - 1, .3, 1.9, 6, 0x9be8ff); g.box(x - 3, 5.8, cz - 6, 10, 1.9, .3, 0x9be8ff).box(x + 7.4, 5, cz + 2, 5, .9, .14, 0xffffff).box(x + 7.6, 5, cz - 2.4, 1.6, .5, 1.6, 0x37e0c0).box(x + 7.6, 5, cz - 4.6, 3, .3, 1, 0xffffff);
-    g.box(x, 4.4, front + 1, 6, .3, 2.6, 0xffffff); e.box(x, 4.45, front + 2.32, 6, .2, .06, acc).box(x, 4.7, front + .72, 23.4, .16, .06, acc).box(x - 3, 8.9, cz + 4.52, 15, .16, .06, acc);
+    b.S = this.obj('villa', x, b.z, 22, 14, 9.2, { ys: [4.6], b }); const acc = NEON[b.n % 5], [mat, wall] = villaLook(b), cz = b.z, front = cz + 7;
+    g.as(mat); this.room(b, g, inn, wall, 0xfdf6ff); g.as(); villaDetail(this, b, g, e, x, z, acc);
+    this.solid(x - 3, 5, cz - 1, 14, 4.2, 10); for (const s of [-1, 1]) this.solid(x + s * 2.2, 0, front + 1.6, .5, 4.6, .5);
     this.obj();
     // Garten
-    g.box(x - 11, 0, z + 10, 9, .25, 8, 0xffffff); e.box(x - 11, .2, z + 10, 8, .09, 7, 0x37d5ff);
-    g.box(x, 0, z + 10.5, 3, .07, 15, 0xfff4e2).box(x + 11, 0, z + 10.5, 5, .07, 16, 0xd6dcf0);
-    for (const [px, pz, w, d] of [[x, z - 16.4, 33, .8], [x - 16.4, z, .8, 33], [x + 16.4, z, .8, 33], [x - 9.7, z + 16.4, 13, .8], [x + 5.2, z + 16.4, 5, .8], [x + 15.2, z + 16.4, 2, .8]]) { this.obj('hedge', px, pz, w, d, 1.3); g.box(px, 0, pz, w, 1.3, d, 0x35b86b); this.solid(px, 0, pz, w, 1.3, d); }
+    villaGarden(this, b, g, e, x, z, acc);
+    for (const [px, pz, w, d] of [[x, z - 16.4, 33, .8], [x - 16.4, z, .8, 33], [x + 16.4, z, .8, 33], [x - 9.7, z + 16.4, 13, .8], [x + 5.2, z + 16.4, 5, .8], [x + 15.2, z + 16.4, 2, .8]]) { this.obj('hedge', px, pz, w, d, 1.3); const hc = hedgeTop(g, px, pz, w, d); g.as('leaf').box(px, 0, pz, w, 1.15, d, hc).as(); this.solid(px, 0, pz, w, 1.3, d); }
     for (const [a, c] of [[5, 4], [-14, 3.5], [5, 13]]) { this.obj('palm', x + a, z + c, .6, .6, 6); palmInto(g, x + a, z + c, .8, a > 0 ? 1 : -1); this.solid(x + a, 0, z + c, .5, 3, .5); } Geo.tag = b.S;
     // Einrichtung
     inn.box(x, .03, cz, 22, .07, 14, 0xe9dcff, 4).box(x, .06, cz + 1, 6, .07, 7, acc, 4);
@@ -184,11 +172,7 @@ export class World {
   tower(g, e, x, z, w, h, i, nt) {
     const S = this.obj('tower', x, z, w, w, h, { v: Math.round(h * 320), ys: Array.from({ length: Math.floor(h / 4) - 1 }, (_, k) => (k + 1) * 4) });
     if (nt) { this.panes(nt, x, z, w, h, i); nt.pool(x, .12, z, w * .95, w * .95, NEON[i % 5], .55); }
-    g.box(x, 0, z, w, h, w, TOWER[i % 5]).box(x, h, z, w * .6, 3, w * .6, 0xffffff); this.solid(x, 0, z, w, h, w); this.solid(x, h, z, w * .6, 3, w * .6);
-    for (let y = 3; y < h - 2; y += 4) g.box(x, y, z, w + .16, 1.7, w + .16, 0x86d9f7, 51);
-    for (const s of [-1, 1]) { for (const k of [-1.5, -.5, .5, 1.5]) g.box(x + k * w / 5, 3, z + s * (w / 2 + .06), .34, h - 5, .14, TOWER[i % 5], 51).box(x + s * (w / 2 + .06), 3, z + k * w / 5, .14, h - 5, .34, TOWER[i % 5], 51); g.box(x, 0, z + s * w / 2, 3, 2.5, .3, 0x2b3358).box(x, .1, z + s * w / 2, 2.6, 2.3, .36, 0x5fb4d8).box(x, .1, z + s * w / 2, .1, 2.3, .42, 0x2b3358).box(x, 2.5, z + s * (w / 2 + .5), 3.8, .16, 1.3, 0xffffff); e.box(x, 2.52, z + s * (w / 2 + 1.16), 3.8, .12, .05, NEON[i % 5]); }
-    if (i % 3 === 0) { g.box(x + 2, h + 3, z, .18, 6, .18, 0x56607a); e.box(x + 2, h + 9, z, .4, .4, .4, 0xff2050); } else if (i % 3 === 1) g.box(x - 2, h + 3, z + 1, 2.4, 1.4, 2.4, 0x8a93b0).box(x - 2, h + 4.4, z + 1, 1.6, .2, 1.6, 0x33405f); else g.box(x + 1, h + 3, z - 1, 2.6, 2.2, 2.6, 0xb98a68).box(x + 1, h + 5.2, z - 1, 3, .4, 3, 0x7d5b45);
-    const n = NEON[i % 5]; e.box(x, h - .5, z, w + .3, .4, w + .3, n); for (const s of [-1, 1]) e.box(x + s * w / 2, 0, z + s * w / 2, .3, h, .3, n);
+    this.solid(x, 0, z, w, h, w); this.solid(x, h, z, w * .6, 3, w * .6); towerLook(this, g, e, x, z, w, h, i, !!nt);
     this.obj(); return S;
   }
   towers(x, z) {
@@ -199,10 +183,10 @@ export class World {
   shop(key, x, z) {
     const [type, name, color] = SHOPS[key], b = this.register({ kind: 'shop', type, name, x, z: z + 8, w: 20, d: 12, h: 4.4, f: 1 }); b.S = this.obj('shop', x, b.z, 20, 12, 5.2, { ys: [4.4], b });
     const g = new Geo(), e = new Geo(), inn = new Geo(), ie = new Geo(), front = b.z + 6;
-    this.room(b, g, inn, 0xffffff, 0xf0f6ff);
+    const look = SHOPLOOK[type] || ['plaster', 0xffffff]; g.as(look[0]); this.room(b, g, inn, look[1], 0xf0f6ff); g.as();
     g.box(x, 4.4, b.z, 21, .5, 13, color).box(x, 0, front + .05, 20.2, .5, .4, color);
     for (const s of [-1, 1]) g.box(x + s * 5.6, .8, front, 7, 2.3, .4, 0x9be8ff);
-    e.box(x, 4.6, front + .55, 21, .18, .08, 0x19f0ff);
+    e.box(x, 4.6, front + .55, 21, .18, .08, 0x19f0ff); shopDetail(b, g, e, color);
     const [fl, rug] = FLOOR[type] || [0xdfe6f7, 0xc3cdea]; inn.box(x, .03, b.z, 20, .07, 12, fl, 4); if (rug) inn.box(x, .06, b.z + 2, 6, .06, 7, rug, 4); inn.box(x, 0, b.z - 2.4, 7, 1.1, 1, color).box(x, 1.1, b.z - 2.4, 7.3, .12, 1.3, 0xffffff);
     ie.box(x, 3.6, b.z - 5.8, 12, .3, .1, color);
     const props = []; furnish(this, b, inn, ie, color, m => { m.traverse(q => { q.castShadow = false; }); props.push(m); this.hang(m); });
@@ -218,15 +202,15 @@ export class World {
   }
   plaza(x, z) {
     const g = new Geo(), e = new Geo();
-    this.obj('fountain', x, z, 9, 9, 7); g.box(x, 0, z, 9, .7, 9, 0xffffff).box(x, .7, z, 1.6, 4, 1.6, 0xffffff); e.box(x, .66, z, 8, .1, 8, 0x0c6f96).box(x, 4.7, z, 2.4, 2.4, 2.4, 0x0fa0c0).box(x, 3.4, z, 2.4, .3, 2.4, 0xff3df2);
+    this.obj('fountain', x, z, 9, 9, 7); g.as('slab').ring(x, 0, z, 4.6, .5, .7, 0xffffff, 24).cyl(x, 0, z, 4.2, 4.2, .3, 0xd6dcf0, 24).as('slab'); for (let k = 0; k < 4; k++) g.box(x, .7 + k, z, 1.1, 1, 1.1, 0xf4f1ea); g.cyl(x, 2.6, z, 2.3, .6, .5, 0xffffff, 18).cyl(x, 4.4, z, 1.4, .4, .4, 0xffffff, 16).as(); e.cyl(x, .5, z, 4.15, 4.15, .08, 0x0c6f96, 24).cyl(x, 3.02, z, 2.1, 2.1, .06, 0x0fa0c0, 18).ball(x, 5.7, z, 1, 1, 1, 0x0fa0c0, 14, 9).cyl(x, 4.7, z, 1.46, 1.46, .1, 0xff3df2, 18, 'y', 0);
     this.solid(x, 0, z, 9, .7, 9); this.solid(x, 0, z, 1.6, 7, 1.6);
-    for (const a of [-1, 1]) for (const b of [-1, 1]) { this.obj('palm', x + a * 13, z + b * 13, .6, .6, 7); palmInto(g, x + a * 13, z + b * 13, 1, a, e); this.solid(x + a * 13, 0, z + b * 13, .6, 3, .6); this.obj('bench', x + a * 8, z + b * 13, 3, .9, .6); g.box(x + a * 8, .4, z + b * 13, 3, .2, .9, 0xffb35c).box(x + a * 8, 0, z + b * 13, 2.4, .4, .5, 0x4a567c); this.solid(x + a * 8, 0, z + b * 13, 3, .6, .9); }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { this.obj('palm', x + a * 13, z + b * 13, .6, .6, 7); palmInto(g, x + a * 13, z + b * 13, 1, a, e); this.solid(x + a * 13, 0, z + b * 13, .6, 3, .6); this.obj('bench', x + a * 8, z + b * 13, 3, .9, .6); g.as('wood').rbox(x + a * 8, .4, z + b * 13, 3, .16, .9, 0xd99a5a, .05).as().box(x + a * 8, 0, z + b * 13, 2.4, .4, .5, 0x4a567c); this.solid(x + a * 8, 0, z + b * 13, 3, .6, .9); }
     this.obj();
     this.scene.add(group(g, e)); this.parked.push({ type: 'bike', color: 0xffc400, x: x + 16, z: z + 4, h: 0, free: true }, { type: 'city', color: 0x37ff9f, x: x - 16, z: z + 4, h: 0, free: true });
   }
   park(x, z) {
     const g = new Geo(), e = new Geo();
-    g.box(x, .03, z, 34, .07, 34, 0x6fdc7f, 4).box(x + 5, .05, z - 4, 12, .08, 9, 0xfff0c9, 4); e.box(x + 5, .06, z - 4, 10.5, .1, 7.5, 0x37d5ff, 4);
+    g.box(x, .03, z, 34, .07, 34, 0x6fdc7f, 4).as('sand').cyl(x + 5, .05, z - 4, 5.4, 5.4, .07, 0xfff0c9, 26, 'y', 2).cyl(x + 1.6, .05, z - 2, 3.4, 3.4, .06, 0xfff0c9, 20, 'y', 2).as(); e.cyl(x + 5, .08, z - 4, 4.7, 4.7, .08, 0x37d5ff, 26, 'y', 2).cyl(x + 1.6, .08, z - 2, 2.7, 2.7, .07, 0x37d5ff, 20, 'y', 2); g.as('leaf'); for (let k = 0; k < 9; k++) { const q = k * .7; g.cyl(x + 5 + Math.cos(q) * 3.6 * (k % 3 / 3 + .3), .15, z - 4 + Math.sin(q) * 3.4, .32, .32, .03, 0x3fae5a, 9, 'y', 2); } g.as('rock'); for (let k = 0; k < 11; k++) { const q = k * .57 + .4; g.ball(x + 5 + Math.cos(q) * 5.3, .1, z - 4 + Math.sin(q) * 5.3, .35 + hash(x + k, z, 1) * .3, .3, .4, 0xa39f98, 7, 4, .4); } g.as(); for (let k = 0; k < 16; k++) { const a = (hash(x + k, z, 2) - .5) * 30, b = (hash(x, z + k, 3) - .5) * 30; if (Math.hypot(a - 4, b + 4) > 7) flowers(g, x + a, .08, z + b, 1, 1, 5); }
     for (const [a, b] of [[-12, -12], [-13, 2], [-10, 12], [0, 13], [12, 12], [14, 4], [-3, -13], [-5, -3]]) { this.obj('tree', x + a, z + b, .6, .6, 4.3); treeInto(g, x + a, z + b, 1 + ((a + 20) % 3) * .15, a % 2 ? 0x4cd97b : 0xff9ad5); this.solid(x + a, 0, z + b, .6, 3, .6); }
     this.obj(); this.scene.add(group(g, e)); this.parks.push({ x, z });
   }
@@ -249,6 +233,7 @@ export class World {
   takeLoot(h, i, now) { const l = this.byId[h]?.loot?.[i]; if (!l || !l.m.visible) return false; l.m.visible = false; this.taken.set(`${h}:${i}`, now + 240); return true; }
   update(px, py, pz, now) {
     const inside = this.inside(px, py, pz);
+    const R = Geo.lod < 1 ? 130 : 330; for (const s of this.small) s.o.visible = Math.hypot(s.x - px, s.z - pz) < R + s.r; for (const k in this.poor) { const q = this.poor[k]; if (q.decor) q.decor.visible = Math.hypot(q.x - px, q.z - pz) < R + 25; } // Kleinkram nur in der Nähe
     for (const b of this.buildings) { b.inner.visible = Math.abs(b.x - px) + Math.abs(b.z - pz) < 60; b.shell.visible = b !== inside; if (b.sign) b.sign.material.opacity = b === inside ? 0 : 1; }
     for (const [k, t] of this.taken) if (now > t) { const [h, i] = k.split(':'); this.byId[h].loot[i].m.visible = true; this.taken.delete(k); }
     return inside;

@@ -145,6 +145,7 @@ export function arenaWave(n) {
 export const MATTER = {
   lamp: { name: tr('Laterne'), v: 150, str: 4 }, palm: { name: tr('Palme'), v: 120, str: 7 }, tree: { name: tr('Baum'), v: 90, str: 6 }, bench: { name: tr('Bank'), v: 60, str: 3 }, umbrella: { name: tr('Sonnenschirm'), v: 50, str: 2 }, board: { name: tr('Infotafel'), v: 80, str: 4 },
   crystal: { name: tr('Neonkristall'), v: 120, str: 5 }, junk: { name: tr('Gerümpel'), v: 15, str: 3 }, play: { name: tr('Spielgerät'), v: 250, str: 5 }, barrier: { name: tr('Sperre'), v: 250, str: 8, evil: true }, post: { name: tr('Pfosten'), v: 250, str: 9 }, wheel: { name: tr('Riesenrad'), v: 80000, str: 15 },
+  bin: { name: tr('Mülleimer'), v: 40, str: 3 }, hydrant: { name: tr('Hydrant'), v: 180, str: 5 }, planter: { name: tr('Pflanzkübel'), v: 90, str: 5 }, mailbox: { name: tr('Briefkasten'), v: 70, str: 4 }, signal: { name: tr('Ampel'), v: 400, str: 4 }, busstop: { name: tr('Haltestelle'), v: 900, str: 5 },
   piece: { name: tr('Bauteil'), v: 20, str: 5 },
   hedge: { name: tr('Hecke'), v: 200, str: 3, cs: 1.2, fh: 9 }, rail: { name: tr('Geländer'), v: 900, str: 5, cs: 2, fh: 9 }, fountain: { name: tr('Brunnen'), v: 3000, str: 12, cs: 1.15, fh: 9 },
   house: { name: tr('Haus'), v: 900, str: 9, cs: 1.1, fh: 3.4 }, villa: { name: 'Villa', v: 12000, str: 12, cs: 1.3, fh: 4.6 }, shop: { name: tr('Geschäft'), v: 8000, str: 12, cs: 1.3, fh: 4.4 }, tower: { name: tr('Hochhaus'), v: 12000, str: 15, cs: 1.45, fh: 4 }, deco: { name: tr('Strandhaus'), v: 10000, str: 13, cs: 1.45, fh: 3 },
