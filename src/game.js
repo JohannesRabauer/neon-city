@@ -47,7 +47,7 @@ export class Game {
     this.actors = new Actors(this, SMALL); this.q = new Quests(this); this.setFigure(); this.setPet(); this.cells();
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 60, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff2f8f, transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false })); this.beam.visible = false; s.add(this.beam);
     this.ui = new UI(this); this.input = new Input($('view'), a => this.act(a)); this.show = new Show(this); this.party = new Party(this); this.net = new Net(this); this.pass = null; this.emote = null;
-    if (this.me.gfx === null) this.me.gfx = SMALL ? 1 : 2; this.fx.setQuality(this.me.gfx);
+    if (this.me.gfx === null) this.me.gfx = SMALL ? 1 : 2; this.fx.setQuality(this.me.gfx); this.input.size(this.me.btn);
     const fit = () => { r.setSize(innerWidth, innerHeight, false); this.camera.aspect = innerWidth / innerHeight; this.camera.fov = innerWidth < innerHeight ? 74 : 62; this.camera.updateProjectionMatrix(); this.fx.resize(); }; addEventListener('resize', fit); fit();
     addEventListener('pagehide', () => { this.save(); if (this.net.on) { this.gone = true; this.net.quit(); } }); addEventListener('pageshow', e => { if (e.persisted && this.gone) location.reload(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.save(); this.hid = Date.now(); } else this.net.wake(Date.now() - (this.hid || Date.now())); });
     $('name').value = L.NONAME.includes(this.me.name) ? '' : this.me.name; $('play').onclick = () => this.start();

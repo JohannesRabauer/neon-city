@@ -37,10 +37,17 @@ export class Input {
     view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
     view.addEventListener('contextmenu', e => e.preventDefault());
     document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => { act(b.dataset.act); b.blur(); }));
+    // Handy quer: Seltenes steckt hinter ⋯, die Rundentafel klappt auf Antippen auf
+    const more = document.getElementById('morebtn'), tray = on => { document.body.classList.toggle('more', on); more.setAttribute('aria-expanded', String(on)); };
+    more.addEventListener('click', () => { tray(!document.body.classList.contains('more')); more.blur(); });
+    addEventListener('pointerdown', e => { if (!e.target.closest?.('#topbtns')) tray(false); if (!e.target.closest?.('#party')) document.getElementById('party').classList.remove('open'); }, true); document.getElementById('tray').addEventListener('click', () => tray(false));
+    document.getElementById('party').addEventListener('click', e => { if (e.target.tagName !== 'BUTTON') e.currentTarget.classList.toggle('open'); });
+    // Gehaltene Knöpfe bleiben gedrückt, auch wenn der Daumen etwas verrutscht
     document.querySelectorAll('[data-hold]').forEach(b => {
-      b.addEventListener('pointerdown', e => { e.preventDefault(); this.hold[b.dataset.hold] = true; });
-      for (const n of ['pointerup', 'pointercancel', ...(b.dataset.hold === 'fire' ? [] : ['pointerleave'])]) b.addEventListener(n, () => { this.hold[b.dataset.hold] = false; });
-      if (b.dataset.hold === 'fire') { let q = null; b.addEventListener('pointerdown', e => { q = [e.clientX, e.clientY]; try { b.setPointerCapture(e.pointerId); } catch { /* egal */ } }); b.addEventListener('pointermove', e => { if (q && this.hold.fire) { this.lx += (e.clientX - q[0]) * 1.6; this.ly += (e.clientY - q[1]) * 1.6; q = [e.clientX, e.clientY]; } }); }
+      const set = on => { this.hold[b.dataset.hold] = on; b.classList.toggle('held', on); };
+      b.addEventListener('pointerdown', e => { e.preventDefault(); set(true); try { b.setPointerCapture(e.pointerId); } catch { /* egal */ } });
+      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => set(false));
+      if (b.dataset.hold === 'fire') { let q = null; b.addEventListener('pointerdown', e => { q = [e.clientX, e.clientY]; }); b.addEventListener('pointermove', e => { if (q && this.hold.fire) { this.lx += (e.clientX - q[0]) * 1.6; this.ly += (e.clientY - q[1]) * 1.6; q = [e.clientX, e.clientY]; } }); }
       b.addEventListener('contextmenu', e => e.preventDefault());
     });
   }
@@ -48,7 +55,8 @@ export class Input {
     let x = (e.clientX - p.ox) / 50, y = (e.clientY - p.oy) / 50; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     this.sx = Math.abs(x) < .12 ? 0 : x; this.sy = Math.abs(y) < .12 ? 0 : -y; knob.style.transform = `translate(${x * 40}px,${y * 40}px)`;
   }
-  clear() { this.mfire = false; this.keys.clear(); this.hold = {}; this.sx = this.sy = 0; this.pointers.clear(); document.querySelector('#stick i').style.transform = ''; }
+  size(n) { document.documentElement.style.setProperty('--k', [.85, 1, 1.15][n] ?? 1); }
+  clear() { this.mfire = false; document.querySelectorAll('.held').forEach(b => b.classList.remove('held')); this.keys.clear(); this.hold = {}; this.sx = this.sy = 0; this.pointers.clear(); document.querySelector('#stick i').style.transform = ''; }
   setEnabled(on) { this.enabled = on; this.clear(); if (!on && document.pointerLockElement) document.exitPointerLock(); }
   read() {
     const k = (...a) => a.some(c => this.keys.has(c)) ? 1 : 0;
