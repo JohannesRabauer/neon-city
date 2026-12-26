@@ -94,3 +94,11 @@ h1{font-size:clamp(40px,11vw,64px);line-height:.95;font-weight:900;letter-spacin
 .touch:not(.building) #prompts{left:calc(14px + var(--l));right:auto;transform:none;bottom:calc(164px + var(--b));width:54vw;justify-content:flex-start;align-items:flex-start}}
 @media (max-height:480px){.touch #speed{right:calc(196px + var(--r));bottom:calc(64px + var(--b))}}
 @media (max-width:620px){#info{max-width:calc(100vw - 172px)}}
+/* Menü: Kopf und Reiter bleiben stehen, nur der Inhalt scrollt */
+*{scrollbar-width:thin;scrollbar-color:#ff3da5 #ffffff14}
+::-webkit-scrollbar{width:9px;height:7px}::-webkit-scrollbar-track{background:#ffffff14;border-radius:9px}::-webkit-scrollbar-thumb{background:#ff3da5;border-radius:9px}
+#panel .box{display:flex;flex-direction:column;overflow:hidden}#panel header,#panel nav{flex:none}#body{overflow:auto;min-height:0;padding-right:4px;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.menu #toasts{top:auto;bottom:calc(18px + var(--b))}
+#info{white-space:nowrap}
+@media (max-width:620px){#info{max-width:none;white-space:normal}#banner{top:44%}}
+@media (max-height:480px){#panel .box{padding:10px 14px}#panel header{margin-bottom:6px}#panel nav{flex-wrap:nowrap;overflow-x:auto;touch-action:pan-x;margin-bottom:8px;padding-bottom:3px}#panel nav button{flex:none}}

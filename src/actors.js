@@ -1,6 +1,6 @@
 // Verkehr, Passanten, Tiere und Polizei. Läuft bei jedem Spieler lokal.
 import { VEHICLES, WORLD, COLS, ROWS, blockX, blockZ, roadX, roadZ, clamp, dist, wrapAngle, nearestNode, nextNode, isLand } from './logic.js';
-import { makeFigure, makeVehicle, makeAnimal, makeRam } from './models.js';
+import { makeFigure, makeVehicle, makeAnimal, makeRam, addRider } from './models.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
 const CARC = [0xff5c7a, 0x37c8ff, 0xffd84d, 0x9b5cff, 0xffffff, 0x37e09a, 0xff8a1f];
@@ -67,7 +67,7 @@ export class Actors {
   park(p) { this.cars.push(new Vehicle(this.g, p.type, p.color, p.x, p.z, p.h, { free: p.free, home: p })); }
   addTraffic(type) {
     const i = Math.floor(rand(0, COLS)), j = Math.floor(rand(0, ROWS + 1)), v = new Vehicle(this.g, type, type === 'police' ? 0xffffff : pick(CARC), 0, 0, Math.PI / 2);
-    v.ai = { mode: 'traffic', i: i + 1, j, dx: 1, dz: 0, wait: 0, leg: 1 }; const w = this.lane(v.ai); v.x = w.x - rand(4, 36); v.z = w.z; this.cars.push(v); return v;
+    v.ai = { mode: 'traffic', i: i + 1, j, dx: 1, dz: 0, wait: 0, leg: 1 }; const w = this.lane(v.ai); v.x = w.x - rand(4, 36); v.z = w.z; v.rider = addRider(v.mesh, type, pick(CARC), Math.floor(rand(0, 40))); this.cars.push(v); return v;
   }
   lane(a) { const s = a.leg ? -7 : 7; return { x: roadX(a.i) - a.dz * 3 + a.dx * s, z: roadZ(a.j) + a.dx * 3 + a.dz * s }; }
   addPed() {

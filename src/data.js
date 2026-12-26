@@ -136,7 +136,7 @@ export function arenaWave(n) {
 // Zerstörbares: Name, Wert in $, nötige Wucht, cs = Zellgröße, fh = Stockwerkshöhe. Ohne cs fliegt das Ding am Stück weg.
 export const MATTER = {
   lamp: { name: 'Laterne', v: 150, str: 4 }, palm: { name: 'Palme', v: 120, str: 7 }, tree: { name: 'Baum', v: 90, str: 6 }, bench: { name: 'Bank', v: 60, str: 3 }, umbrella: { name: 'Sonnenschirm', v: 50, str: 2 }, board: { name: 'Infotafel', v: 80, str: 4 },
-  junk: { name: 'Gerümpel', v: 15, str: 3 }, play: { name: 'Spielgerät', v: 250, str: 5 }, barrier: { name: 'Sperre', v: 250, str: 8, evil: true }, post: { name: 'Pfosten', v: 250, str: 9 }, wheel: { name: 'Riesenrad', v: 80000, str: 15 },
+  crystal: { name: 'Neonkristall', v: 120, str: 5 }, junk: { name: 'Gerümpel', v: 15, str: 3 }, play: { name: 'Spielgerät', v: 250, str: 5 }, barrier: { name: 'Sperre', v: 250, str: 8, evil: true }, post: { name: 'Pfosten', v: 250, str: 9 }, wheel: { name: 'Riesenrad', v: 80000, str: 15 },
   piece: { name: 'Bauteil', v: 20, str: 5 },
   hedge: { name: 'Hecke', v: 200, str: 3, cs: 2.4, fh: 9 }, rail: { name: 'Geländer', v: 900, str: 5, cs: 4, fh: 9 }, fountain: { name: 'Brunnen', v: 3000, str: 12, cs: 2.3, fh: 9 },
   house: { name: 'Haus', v: 900, str: 9, cs: 2.2, fh: 3.4 }, villa: { name: 'Villa', v: 12000, str: 12, cs: 2.6, fh: 4.6 }, shop: { name: 'Geschäft', v: 8000, str: 12, cs: 2.6, fh: 4.4 }, tower: { name: 'Hochhaus', v: 12000, str: 15, cs: 3.2, fh: 4 }, deco: { name: 'Strandhaus', v: 10000, str: 13, cs: 3, fh: 3 },
@@ -194,6 +194,8 @@ export const GOALS = [
   ['jobs', 'Erledige # Jobs', 2, .12], ['ko', 'Besiege # Gegner', 5, .8], ['wins', 'Gewinne # Rennen', 1, .05], ['cells', 'Sammle # Energiezellen', 6, .3], ['drift', 'Sammle # Driftpunkte', 250, 60], ['near', 'Schaffe # knappe Überholmanöver', 4, .5],
   ['smash', 'Zerlege # Dinge', 12, 1], ['razed', 'Reiße # Gebäude ein', 1, .06], ['fish', 'Fange # Fische', 2, .12], ['pets', 'Streichle # Tiere', 3, .1], ['loot', 'Stiehl # Wertsachen', 2, .12], ['give', 'Spende # $ im Rostviertel', 100, 90], ['event', 'Meistere # Stadtereignisse', 1, .06], ['km', 'Fahre # km', 3, .25], ['build', 'Setze # Bauteile', 4, .2], ['arcade', 'Spiele # Runden am Automaten', 1, .06], ['dance', 'Schaffe # Tänze', 1, .05], ['air', 'Sammle # s Flugzeit mit Sprüngen', 3, .3],
 ];
+const ONE = { jobs: 'Erledige einen Job', ko: 'Besiege einen Gegner', wins: 'Gewinne ein Rennen', razed: 'Reiße ein Gebäude ein', fish: 'Fange einen Fisch', pets: 'Streichle ein Tier', loot: 'Stiehl eine Wertsache', event: 'Meistere ein Stadtereignis', arcade: 'Spiele eine Runde am Automaten', dance: 'Schaffe einen Tanz' };
+export const goalText = (G, n) => (n === 1 && ONE[G[0]]) || G[1].replace('#', n.toLocaleString('de-DE'));
 export const goalReward = l => ({ money: 150 + l * l * 6 + l * 60, xp: 60 + l * 22 });
 
 export const TUTORIAL = [

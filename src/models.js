@@ -122,6 +122,9 @@ export function makeFigure(shirt, pants = 0x27304f, look = 0, police = false) {
   g.userData.sit = () => { la.rotation.x = ra.rotation.x = -1.1; ll.rotation.x = rl.rotation.x = -1.45; };
   return g;
 }
+// Sitzhöhe und Versatz nach vorn auf offenen Fahrzeugen
+export const SEAT = { bike: [.38, -.2], jet: [.14, -.35], buggy: [-.32, -.2], boat: [.14, -.5] };
+export function addRider(mesh, type, shirt, look = 0) { const q = SEAT[type]; if (!q) return null; const f = makeFigure(shirt, 0x27304f, look); f.position.set(0, q[0], q[1]); f.userData.sit(); mesh.add(f); return f; }
 export function staticFigure(shirt, look) {
   return lit(cached(`s${shirt}|${look}`, () => {
     const g = new Geo(); headTorso(g, shirt, SKIN[look % 5], HAIR[(look >> 1) % 5]);
@@ -143,6 +146,7 @@ export function makeVehicle(type, color) {
       for (const a of [-1.25, 1.25]) { g.box(a, .12, -.2, .7, .85, 4, dark); e.box(a, .5, -.2, .74, .12, 3.6, 0xff7a1f); } e.box(0, 1.72, 2.25, 3.4, .1, .32, 0xffd84d).box(0, 3.06, -.9, .5, .25, .5, 0xff7a1f); lights(.8, 1.42, 1.3);
     } else if (type === 'van') {
       g.box(0, .45, 0, 2.3, .6, 5, color).box(0, 1.05, -.7, 2.3, 1.5, 3.5, 0xf6f8ff).box(0, 1.05, 1.6, 2.2, 1, 1.2, glass).box(0, 2.05, 1.5, 2.2, .15, 1.3, color).box(0, 1.6, -.7, 2.34, .3, 3.52, color);
+      for (const s of [-1, 1]) g.box(s * 1.12, 1.1, 1.05, .06, 1, .12, color).box(s * 1.2, 1.35, 2, .2, .3, .1, dark).box(s * 1.16, 1.12, .3, .02, 1.4, .05, 0xaab4d0); g.box(0, 1.1, -2.46, .05, 1.4, .02, 0xaab4d0).box(0, .5, 2.52, 2.1, .16, .1, dark);
       pads(1, 1.6); lights(.8, 2.52);
     } else if (type === 'flyer') {
       g.box(0, .5, 0, 1.7, .55, 4, color).box(0, 1.05, .2, 1.4, .6, 1.8, glass).box(0, 1.65, .1, 1.2, .1, 1.4, color).box(0, .7, -.6, 4.6, .16, 1.3, color).box(0, .95, -1.75, 1.6, .7, .2, color);
@@ -161,6 +165,8 @@ export function makeVehicle(type, color) {
     } else {
       const long = type === 'limo' ? 5.8 : 4.3, low = type === 'sport' ? .1 : 0;
       g.box(0, .42, 0, 2.05, .55 - low, long, color).box(0, .95 - low, -.25, 1.75, .6, long * .5, glass).box(0, 1.52 - low, -.3, 1.6, .1, long * .44, color);
+      g.box(0, .34, 0, 2.1, .14, long * .94, dark).box(0, .46, long / 2 + .02, 1.95, .16, .12, dark).box(0, .46, -long / 2 - .02, 1.95, .16, .12, dark); // Schweller und Stoßfänger
+      for (const s of [-1, 1]) { const hc = long * .25, y = .95 - low; for (const q of [-hc + .06, 0, hc - .06]) g.box(s * .86, y, -.25 + q, .07, .6, .1, color); for (const q of [-hc, 0, hc]) g.box(s * 1.02, .5, -.25 + q, .03, .42 - low, .04, dark); g.box(s * 1.08, y + .05, -.25 + hc - .1, .24, .14, .1, color).box(s * 1.03, .78 - low, -.55, .03, .05, .26, 0xe6ecff); }
       pads(.95, long * .33, type === 'sport' ? 0xff3df2 : type === 'limo' ? 0xffd84d : cyan); lights(.7, long / 2 + .02, .65);
       if (type === 'sport') g.box(0, 1.15, -1.95, 2, .1, .45, dark).box(-.8, .85, -1.95, .1, .35, .3, dark).box(.8, .85, -1.95, .1, .35, .3, dark);
       if (type === 'limo') g.box(0, .97, long / 2 - .9, .2, .12, 1.3, 0xffd84d);
@@ -181,7 +187,7 @@ export function palmInto(g, x, z, s = 1, lean = 0, e = null) {
   let px = x; const cols = [0xb98a5a, 0xa67a4c];
   for (let i = 0; i < 6; i++) { px += lean * i * .09; g.box(px, i * 1.15 * s, z, (.5 - i * .035) * s, 1.18 * s, (.5 - i * .035) * s, cols[i % 2]); }
   const y = 6.95 * s; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + x, c = i % 2 ? 0x2fc98a : 0x25b07c, S = Math.sin(a), C = Math.cos(a); g.tilt(px + S * .95 * s, y + .12, z + C * .95 * s, .6 * s, .12, 1.9 * s, c, a, .1).tilt(px + S * 2.5 * s, y - .42 * s, z + C * 2.5 * s, .5 * s, .1, 1.7 * s, c, a, .62); }
-  g.box(px, y - .4 * s, z, .7 * s, .5 * s, .7 * s, 0x8a5a3c); if (e) e.box(px - lean * .9, .5, z, .62 * s, .12, .62 * s, 0xff3df2).box(px - lean * .9, 1.4, z, .6 * s, .12, .6 * s, 0x19f0ff);
+  g.box(px, y - .4 * s, z, .7 * s, .5 * s, .7 * s, 0x8a5a3c); if (e) e.box(x, .5, z, .62 * s, .12, .62 * s, 0xff3df2).box(x + lean * .09, 1.4, z, .6 * s, .12, .6 * s, 0x19f0ff);
 }
 export function makeAnimal(kind, c) {
   return lit(cached(`a${kind}|${c}`, () => {
@@ -244,7 +250,9 @@ export function neonSign(text, color, h, vertical = false) {
   if (vertical) { c.width = 128; c.height = ch.length * 92 + 30; } else { c.width = Math.ceil(x.measureText(text).width) + 60; c.height = 128; }
   x.font = F; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; const css = '#' + new THREE.Color(color).getHexString();
   for (const [w, s, b] of [[10, css, 26], [3, '#fff', 0]]) { x.lineWidth = w; x.strokeStyle = s; x.shadowColor = css; x.shadowBlur = b; if (vertical) ch.forEach((q, i) => x.strokeText(q, 64, 62 + i * 92)); else x.strokeText(text, c.width / 2, 68); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(c.width / c.height * h, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.userData.sign = true; SIGNS.push(m.material); return m;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const W = c.width / c.height * h / 2, q = new THREE.BufferGeometry(); // Vorder- und Rückseite, damit die Schrift nie spiegelverkehrt ist
+  q.setAttribute('position', new THREE.Float32BufferAttribute([-W, -h / 2, 0, W, -h / 2, 0, W, h / 2, 0, -W, h / 2, 0, W, -h / 2, 0, -W, -h / 2, 0, -W, h / 2, 0, W, h / 2, 0], 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1], 2)); q.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  const m = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); m.userData.sign = true; SIGNS.push(m.material); return m;
 }
 export const SIGNS = [];
 export function label(text, color = '#fff', bg = 'rgba(12,18,50,.75)', scale = 1) {

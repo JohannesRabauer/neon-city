@@ -45,7 +45,7 @@ export class Atmos {
         float wave(vec2 p){ return sin(p.x*.32+t*.9+sin(p.y*.21))*.5+sin(p.y*.55-t*1.1+sin(p.x*.17)*2.)*.5; }
         void main(){ vec3 e=cameraPosition-w; float L=length(e.xz); vec3 v=e/length(e); float n=wave(w.xz)+.5*wave(w.zx*2.3+7.); float fr=pow(1.-clamp(v.y,0.,1.),4.);
           vec3 c=mix(deep,mix(hor,mid,.35),clamp(fr*.85+n*.035,0.,1.)); float near=1.-smoothstep(60.,260.,L);
-          c+=step(1.18,n)*near*vec3(.35,.45,.5)*(1.-night*.4);
+          float rip=wave(w.xz*1.7+vec2(3.,t*.4))+.6*wave(w.zx*3.9-5.); float foam=smoothstep(.95,1.5,rip)*smoothstep(.1,.9,n)*(1.-smoothstep(40.,190.,L)); c+=foam*vec3(.2,.27,.3)*(1.-night*.5);
           vec2 q=normalize(-e.xz), sd=normalize(sun.xz); float al=max(dot(q,sd),0.); float st=pow(al,90.)+.35*pow(al,24.); c+=disc*st*(.55+.45*sin(w.z*.9+n*3.+t*1.5))*vec3(1.,.5,.35);
           float ne=night*near*.0+night*pow(max(sin(w.x*.045+n*.25),0.),18.)*.35*(1.-smoothstep(120.,420.,L)); c+=ne*mix(vec3(1.,.1,.6),vec3(0.,.8,1.),step(0.,sin(w.x*.0225)));
           c=mix(c,hor,smoothstep(260.,760.,L)); gl_FragColor=vec4(c,1.);
@@ -80,7 +80,7 @@ export class Atmos {
     const n = this.night = num(9), disc = h > 15.6 && h < 20.6 ? Math.min(1, (h - 15.6) / 1.2, (20.6 - h) / .7) : h > 5 && h < 8 ? 0 : 0, sy = .42 - (h - 15.6) * .098; U.sun.value.set(-.22, sy, 1); W.sun.value.set(-.22, 0, 1); U.disc.value = W.disc.value = disc; U.t.value = W.t.value = this.t; U.night.value = W.night.value = n;
     this.sky.position.copy(cam); g.scene.fog.near = 90 - this.rain * 50; g.scene.fog.far = 720 - this.rain * 330;
     this.sunOff = h > 15.5 && h < 20.5 ? [-22, 58, 72] : [45, 85, 40];
-    const hot = this.composer ? 1 + n * 1.15 : 1; GLOW.color.setScalar(hot); this.flyL.material.color.setScalar(hot); NIGHT.opacity = Math.min(1, n * (.85 + this.rain * .25)); NIGHT.visible = n > .02; const fl = Math.sin(this.t * 23) * Math.sin(this.t * 3.1) > .93 ? .55 : 1; SIGNS.forEach((m, k) => m.color.setScalar((this.composer ? .95 + n * .9 : 1) * (k % 5 === 2 ? fl : 1))); if (this.bloom) this.bloom.strength = .1 + n * .5;
+    const hot = this.composer ? 1 + n * 1.15 : 1; GLOW.color.setScalar(hot); this.flyL.material.color.setScalar(hot); NIGHT.opacity = Math.min(1, n * (.85 + this.rain * .25)); NIGHT.visible = n > .02; const fl = Math.sin(this.t * 23) * Math.sin(this.t * 3.1) > .93 ? .55 : 1; SIGNS.forEach((m, k) => m.color.setScalar((this.composer ? .95 + n * .2 : 1) * (k % 5 === 2 ? fl : 1))); if (this.bloom) this.bloom.strength = .1 + n * .5;
     // Partikel
     for (let k = 0; k < N_PART; k++) { const v = this.pv[k]; if (v.l <= 0) continue; v.l -= dt; const q = k * 3; if (v.l <= 0) { this.pp[q + 1] = -999; continue; } v.y -= v.g * dt; this.pp[q] += v.x * dt; this.pp[q + 1] = Math.max(.06, this.pp[q + 1] + v.y * dt); this.pp[q + 2] += v.z * dt; const z = v.l / v.m; this.pc[q] = v.c[0] * z; this.pc[q + 1] = v.c[1] * z; this.pc[q + 2] = v.c[2] * z; }
     this.pg.attributes.position.needsUpdate = this.pg.attributes.color.needsUpdate = true;

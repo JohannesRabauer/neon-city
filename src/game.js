@@ -8,7 +8,7 @@ import { Combat } from './combat.js';
 import { Quests } from './quests.js';
 import { animateCoast } from './coast.js';
 import { setStation, STATIONS } from './music.js';
-import { makeFigure, makeVehicle, makePiece, dispose, label, addHat, makeGun } from './models.js';
+import { makeFigure, makeVehicle, makePiece, dispose, label, addHat, makeGun, SEAT } from './models.js';
 import { Input } from './input.js';
 import { Net } from './net.js';
 import { Wreck } from './wreck.js';
@@ -123,7 +123,7 @@ export class Game {
       if (!p.tag) { p.tag = label(p.name); this.scene.add(p.tag); p.x = s.x; p.y = s.y; p.z = s.z; p.h = s.h; p.ph = 0; }
       const vk = s.v && s.v + s.vc; if (p.vk !== vk) { p.veh?.removeFromParent(); p.veh = s.v ? makeVehicle(s.v, s.vc) : null; if (p.veh) this.scene.add(p.veh); p.vk = vk; }
       const k = dist(p.x, p.z, s.x, s.z) > 25 ? 1 : Math.min(1, 10 * dt), ox = p.x, oz = p.z; p.x += (s.x - p.x) * k; p.y += (s.y - p.y) * k; p.z += (s.z - p.z) * k; p.h += wrapAngle(s.h - p.h) * k;
-      const sp = dist(ox, oz, p.x, p.z) / (dt || 1); p.ph += sp * dt * 2.6; p.fig.visible = !s.v || s.v === 'bike'; p.fig.position.set(p.x, p.y + (s.v ? .35 : .05), p.z); p.fig.rotation.y = p.h; s.v ? p.fig.userData.sit() : p.fig.userData.pose(p.ph, clamp(sp / 5, 0, .9));
+      const sp = dist(ox, oz, p.x, p.z) / (dt || 1); p.ph += sp * dt * 2.6; const seat = SEAT[s.v]; p.fig.visible = !s.v || !!seat; p.fig.position.set(p.x + (seat ? Math.sin(p.h) * seat[1] : 0), p.y + (seat ? seat[0] : .05), p.z + (seat ? Math.cos(p.h) * seat[1] : 0)); p.fig.rotation.y = p.h; s.v ? p.fig.userData.sit() : p.fig.userData.pose(p.ph, clamp(sp / 5, 0, .9));
       p.veh?.position.set(p.x, p.y + .05, p.z); if (p.veh) p.veh.rotation.y = p.h; p.tag.position.set(p.x, p.y + 3, p.z);
     }
   }
@@ -137,10 +137,10 @@ export class Game {
   }
 
   // --- Fahrzeuge ---
-  nearCar() { const { pl } = this; let best = null, bd = 4.2; for (const v of this.actors.cars) { if (v.fuse) continue; const d = dist(v.x, v.z, pl.x, pl.z) - v.spec.len * .5; if (d < bd && Math.abs(v.y - pl.y) < 3) { bd = d; best = v; } } return best; }
+  nearCar() { const { pl } = this; let best = null, bd = 4.2; for (const v of this.actors.cars) { if (v.fuse || v === this.q.prey) continue; const d = dist(v.x, v.z, pl.x, pl.z) - v.spec.len * .5; if (d < bd && Math.abs(v.y - pl.y) < 3) { bd = d; best = v; } } return best; }
   enter(v) {
     if (this.building) this.toggleBuild(); const a = this.actors, foreign = !v.own && !v.free, was = v.ai; this.task = null; if (a.units.includes(v)) { if (v.cop) a.removeCop(v.cop); a.units.splice(a.units.indexOf(v), 1); }
-    v.ai = null; v.v = 0; v.stun = 0; v.free = true; this.car = v; this.idle = 9; sfx.click();
+    v.rider?.removeFromParent(); v.rider = null; v.ai = null; v.v = 0; v.stun = 0; v.free = true; this.car = v; this.idle = 9; sfx.click();
     if (foreign) { this.rep(-2); this.crime(v.type === 'police' ? 2 : 1, was ? 'Auto geklaut!' : 'Alarmanlage! Auto geklaut!'); }
   }
   leave(force) {
@@ -153,9 +153,10 @@ export class Game {
   hurtCar(n) { const c = this.car, s = this.q.a?.s; if (!c || c.fuse) return; c.hp = Math.max(this.q.race ? 1 : 0, c.hp - n * (c.spec.tough || 1) * (s?.rush || s?.demo ? .3 : 1)); if (c.hp <= 0) this.wreck.ignite(c); this.syncCar(c); }
   syncCar(v) { if (v.own) Object.assign(v.own, { hp: v.hp, color: v.color, turbo: v.turbo, ram: v.ram || 0 }); }
   callCar(c, quiet) {
-    const { pl } = this, a = this.actors; if (L.VEHICLES[c.type].boat) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); let p = null; for (let r = 4; r < 420 && !p; r += 4) for (let i = 0; i < 24 && !p; i++) { const x = pl.x + Math.cos(i / 24 * 6.283) * r, z = pl.z + Math.sin(i / 24 * 6.283) * r; if (x > -320 && x < 320 && z > -205 && z < 460 && ![[3, 0], [-3, 0], [0, 3], [0, -3]].some(o => L.isLand(x + o[0], z + o[1]))) p = { x, z }; } a.cars.push(new Vehicle(this, c.type, c.color, p.x, p.z, 0, { own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); if (!quiet) { this.setWay(p.x, p.z); this.ui.toast(`${L.VEHICLES[c.type].name} liegt am Ufer`, 'good'); } return; }
+    const { pl } = this, a = this.actors; if (L.VEHICLES[c.type].boat) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); let p = null; for (let r = 4; r < 420 && !p; r += 4) for (let i = 0; i < 24 && !p; i++) { const x = pl.x + Math.cos(i / 24 * 6.283) * r, z = pl.z + Math.sin(i / 24 * 6.283) * r; if (x > -320 && x < 320 && z > -205 && z < 460 && ![[6, 0], [-6, 0], [0, 6], [0, -6], [4, 4], [-4, 4], [4, -4], [-4, -4]].some(o => L.isLand(x + o[0], z + o[1]))) p = { x, z }; } a.cars.push(new Vehicle(this, c.type, c.color, p.x, p.z, 0, { own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); if (!quiet) { this.setWay(p.x, p.z); this.ui.toast(`${L.VEHICLES[c.type].name} liegt am Ufer`, 'good'); } return; }
     if (!L.isLand(pl.x, pl.z) && !quiet) { this.ui.toast('Geh erst an Land.', 'bad'); return; }
-    if (pl.z > 141) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); const q = { x: pl.x + 4, z: pl.z }; this.world.col.push(q, 2.2, .5, 2); a.cars.push(new Vehicle(this, c.type, c.color, q.x, q.z, 0, { own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); return; }
+    if (pl.z > 141) { const old = a.cars.find(v => v.own === c); if (old && old === this.car) return; if (old) a.drop(old); const land = (x, z) => [[2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]].every(o => L.isLand(x + o[0], z + o[1])); let q = null;
+      for (let r = 4; r < 80 && !q; r += 3) for (let i = 0; i < 12 && !q; i++) { const x = pl.x + Math.cos(i * .5236) * r, z = pl.z + Math.sin(i * .5236) * r, p = { x, z }; if (land(x, z) && !this.world.col.push(p, 2.2, .5, 2) && !a.cars.some(v => dist(v.x, v.z, x, z) < 4)) q = p; } q ??= { x: pl.x, z: pl.z }; a.cars.push(new Vehicle(this, c.type, c.color, q.x, q.z, 0, { own: c, hp: c.hp, turbo: c.turbo, ram: c.ram })); return; }
     const old = a.cars.find(v => v.own === c); if (this.car && this.car === old) return; if (old) { old.mesh.removeFromParent(); a.cars.splice(a.cars.indexOf(old), 1); }
     const n = L.nearestNode(pl.x, pl.z), X = L.roadX(n.i), Z = L.roadZ(n.j), vert = Math.abs(pl.x - X) < Math.abs(pl.z - Z); let best = null;
     for (let k = 0; k < 14; k++) { const o = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 5, p = vert ? { x: X + (pl.x > X ? 4.6 : -4.6), z: clamp(pl.z + o, -120, 120) } : { x: clamp(pl.x + o, -220, 220), z: Z + (pl.z > Z ? 4.6 : -4.6) }; best ??= p; if (!a.cars.some(v => dist(v.x, v.z, p.x, p.z) < 5)) { best = p; break; } }
@@ -265,7 +266,7 @@ export class Game {
       if (y <= g) { if (g < -.7 && pl.vy < -6) { sfx.splash(); this.fx.spark(pl.x, -.6, pl.z, 40, 0x9be8ff, 7, .7); } y = g; pl.vy = 0; pl.ground = true; } else if (pl.ground && pl.vy <= 0 && pl.y - g < .56) { y = g; pl.vy = 0; } else pl.ground = false;
       pl.y = y; pl.sy = pl.ground ? pl.sy + (y - pl.sy) * Math.min(1, 16 * dt) : y; if (!pl.ground) mode = 'air'; else if (mode === 'walk') mode = run ? 'run' : 'walk';
     }
-    const sit = c?.type === 'bike'; this.fig.visible = !c || sit; this.fig.position.set(pl.x, pl.sy + (sit ? .38 : .05), pl.z); this.fig.rotation.y = c ? c.h : pl.h;
+    const sit = c && SEAT[c.type]; this.fig.visible = !c || !!sit; this.fig.position.set(pl.x + (sit ? Math.sin(c.h) * sit[1] : 0), pl.sy + (sit ? sit[0] : .05), pl.z + (sit ? Math.cos(c.h) * sit[1] : 0)); this.fig.rotation.y = c ? c.h : pl.h;
     const u = this.fig.userData; if (sit) u.sit(); else if (mode === 'air') u.air(); else u.pose(pl.ph, mode === 'idle' ? 0 : mode === 'run' ? 1 : .65); this.gun.visible = !this.building && !c; if (!c && (this.firing || this.fight.swing > 0)) { if (me.weapon === 'bat') this.fig.userData.arm.rotation.x = -2.6 + (.22 - this.fight.swing) * 9; else { u.aim(); this.fig.rotation.y = pl.h; } }
     this.inside = world.update(pl.x, pl.y, pl.z, this.time); if (c) this.inside = null; this.actors.update(dt, this.time); this.wreck.update(dt); this.firing = !!inp.fire && !this.building && !this.lock && !this.ride; this.fight.update(dt, this.firing); this.q.update(dt); if (this.car !== c) return this.camera_(dt, inp);
     if ((this.hurtT -= dt) < 0) this.heal(7 * dt); for (const k in this.buff) this.buff[k] = Math.max(0, this.buff[k] - dt); if (!c) this.nitro = Math.min(1, this.nitro + dt * .03);
@@ -285,6 +286,9 @@ export class Game {
     const pitch = room ? Math.max(this.pitch, .85) : duck ? Math.min(this.pitch, .06) : this.pitch, want = duck ? 5.2 + car.spec.len : car ? 8.6 + Math.abs(car.v) * .07 + car.spec.len : room ? 9 : this.building ? 9 : 6.8; this.cp = this.cp === undefined ? pitch : this.cp + (pitch - this.cp) * Math.min(1, 12 * dt);
     const hy = pl.sy + (car ? 1.9 : 1.8), k = Math.cos(this.cp), X = pl.x - Math.sin(this.yaw) * k * want, Y = Math.max(.4, hy + Math.sin(this.cp) * want), Z = pl.z - Math.cos(this.yaw) * k * want, f = room ? 1 : Math.max(car ? .62 : .12, world.col.ray(pl.x, hy, pl.z, X, Y, Z) * .94);
     this.cf = this.cf === undefined || f < this.cf ? f : this.cf + (f - this.cf) * Math.min(1, 6 * dt); const q = this.cf; this.camera.position.set(pl.x + (X - pl.x) * q, hy + (Y - hy) * q, pl.z + (Z - pl.z) * q); this.camera.lookAt(pl.x, hy + .3, pl.z);
+    // Enge Stelle: Kamera hebt sich über den Kopf, statt ihn ins Bild zu drücken
+    const near = Math.hypot(this.camera.position.x - pl.x, this.camera.position.z - pl.z); if (!car && !room && near < 3) { this.camera.position.y = Math.max(this.camera.position.y, hy + (3 - near) * .75); this.camera.lookAt(pl.x + Math.sin(this.yaw) * 4, hy - .2, pl.z + Math.cos(this.yaw) * 4); if (near < .9 && this.fig) this.fig.visible = false; }
+    if (!this.playing) { const a = Math.sin(this.time * .06) * .9; this.camera.position.set(Math.sin(a) * 130 + 10, 24 + Math.sin(this.time * .09) * 5, 208 - Math.abs(Math.sin(a)) * 10); this.camera.lookAt(0, 20, 20); return; }
     const sh = this.fx.shake * .5; if (sh) { this.camera.position.x += (Math.random() - .5) * sh; this.camera.position.y += (Math.random() - .5) * sh; } const fv = (innerWidth < innerHeight ? 74 : 62) + (car ? Math.min(16, Math.abs(car.v) * .3) : 0) + (this.nitroing ? 7 : 0); if (Math.abs(fv - this.camera.fov) > .1) { this.camera.fov += (fv - this.camera.fov) * Math.min(1, 5 * dt); this.camera.updateProjectionMatrix(); } if (this.ride) this.rideStep(dt, inp);
     const sx = Math.round(pl.x / 4) * 4, sz = Math.round(pl.z / 4) * 4; this.sun.target.position.set(sx, 0, sz); const so = this.fx.sunOff || [45, 85, 40]; this.sun.position.set(sx + so[0], so[1], sz + so[2]);
   }

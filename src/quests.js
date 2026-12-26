@@ -1,9 +1,9 @@
 // Missionen, Jobs, Rennen, Reviere, Arena, Ereignisse, Ziele. Immer höchstens eine Aktivität gleichzeitig.
 import * as THREE from 'three';
 import * as D from './data.js';
-import { dist, clamp, wrapAngle, rng, isLand, nearestNode, roadX, roadZ, blockX, blockZ, COLS, ROWS, VEHICLES } from './logic.js';
+import { dist, clamp, wrapAngle, rng, isLand, onRoad, nearestNode, roadX, roadZ, blockX, blockZ, COLS, ROWS, VEHICLES } from './logic.js';
 import { Vehicle } from './actors.js';
-import { makeFigure, makeVehicle, addHat, label, Geo, group } from './models.js';
+import { makeFigure, makeVehicle, addRider, addHat, label, Geo, group } from './models.js';
 import { sfx } from './audio.js';
 import { usd } from './ui.js';
 
@@ -24,7 +24,8 @@ export class Quests {
     const hs = w.buildings.filter(b => b.kind !== 'shop'); for (let i = 0; i < 14; i++) { const b = hs[(i * 5 + 2) % hs.length]; put(b.kind === 'villa' ? b.x + 8.8 : b.x, b.kind === 'villa' ? 5.6 : 6, b.z); }
     w.buildings.filter(b => b.kind === 'shop').slice(0, 10).forEach((b, i) => put(b.x + (i % 2 ? 7 : -7), 5.7, b.z + 2)); for (const k of ['isle1', 'isle2', 'isle3', 'isle4', 'nw', 'ne', 'west', 'east', 'light', 'pier']) put(D.PLACES[k][0] + 1.5, 1, D.PLACES[k][1] - 3);
     for (const [x, z] of [[-62, 208], [160, 235], [-160, 250], [118, 300], [-150, 420], [100, 440]]) put(x, -.2, z); while (P.length < 60) { const k = P.length % 3, x = k ? rand2(r, -235, 235) : rand2(r, -120, 70), z = k === 1 ? rand2(r, 156, 182) : k ? rand2(r, -145, -134) : rand2(r, 292, 412), q = { x, z }; if (isLand(x, z) && !w.col.push(q, 1, .5, 2)) put(x, 1, z); }
-    this.chips = P.map(([x, y, z], i) => { const m = new THREE.Mesh(this.gem, this.gemM.chip); m.position.set(x, y, z); m.visible = false; this.g.scene.add(m); return { i, x, y, z, m }; });
+    for (const p of P) for (const c of w.col.query(p[0] - .5, p[2] - .5, p[0] + .5, p[2] + .5)) if (c.ramp !== undefined) p[1] = Math.max(p[1], w.col.ground(p[0], p[2], .1, 20) + 1); // nicht in Rampen verstecken
+    this.chips = P.map(([x, y, z], i) => { const m = new THREE.Mesh(this.gem, this.gemM.chip); m.position.set(x, y, z); m.visible = false; this.g.scene.add(m); return { i, x, y, z, m, S: y > 3 ? w.buildings.find(b => Math.abs(b.x - x) < 14 && Math.abs(b.z - z) < 12)?.S : null }; });
   }
   place(p) { const { world, pl } = this.g; if (Array.isArray(p)) return { x: p[0], z: p[1] }; if (p.startsWith('shop:')) { const b = world.shops[p.slice(5)]; return { x: b.door.x, z: b.door.z + 1 }; } if (p.startsWith('rand')) { const [, a, b] = p.split(':').map(Number); return this.g.spot(a, b); } const q = D.PLACES[p]; return { x: q[0], z: q[1] }; }
 
@@ -35,7 +36,7 @@ export class Quests {
   }
   next() {
     const a = this.a; if (!a) return; this.cleanStep(); a.i++; const s = a.steps[a.i]; if (!s) { this.win(); return; } a.s = s; a.st = {}; if (s.time) a.left = s.time; else if (!a.clock) a.left = 0;
-    const g = this.g; if (s.say) { g.ui.say(a.who || 'mira', s.say); this.next(); return; } if (s.go || s.at || s.kill) a.st.p = this.place(s.go || s.at || s.kill);
+    const g = this.g; if (s.say) { g.ui.say(a.who || 'mira', s.say); this.next(); return; } if (s.go || s.at || s.kill) a.st.p = this.place(s.go || s.at || s.kill); if (s.npc) this.addNpc(s.npc, a.st.p);
     if (s.get) { for (let i = 0; i < s.get; i++) this.addItem(a.st.p, s.r || 14, i, s.get); } if (s.stars) g.crime(Math.max(0, s.stars - g.actors.stars), 'Sie haben dich gesehen!');
     if (s.steal) { const q = { ...a.st.p }; g.world.col.push(q, 2.4, .5, 1.6); const v = new Vehicle(g, s.steal, 0xff3df2, q.x, q.z, 0, { free: true }); g.actors.cars.push(v); a.st.v = v; a.st.p = v; }
     if (s.lose !== undefined && s.lose > g.actors.stars) g.crime(s.lose - g.actors.stars, 'Alarm!');
@@ -48,7 +49,9 @@ export class Quests {
   lend(type) { const g = this.g, c = { type, color: 0xffd84d, hp: 100 }; g.callCar(c, true); const v = g.actors.cars.find(q => q.own === c); if (v) { v.own = null; v.free = true; g.car = v; g.yaw = v.h; } return v; }
   // Leihfahrzeug geht nach dem Auftrag zurück
   giveBack(a) { const g = this.g, v = a.loan; if (!v || !g.actors.cars.includes(v)) return; if (g.car === v) g.leave(true); g.actors.drop(v); }
-  cleanStep() { const g = this.g; for (const i of this.items) i.m.removeFromParent(); this.items = []; g.fight.clear('q'); if (this.prey) { const c = this.prey; this.prey = null; const k = g.actors.cars.indexOf(c); if (k >= 0 && c !== g.car) { g.actors.cars.splice(k, 1); c.mesh.removeFromParent(); } } this.endRace(); }
+  // Sichtbare Person am Ziel: Fahrgast, Patient oder VIP
+  addNpc(k, p) { const g = this.g; let q = { x: p.x, z: p.z }; for (let R = 0; R < 14; R++) { const c = Array.from({ length: 12 }, (_, i) => ({ x: p.x + Math.cos(i * .5236) * R, z: p.z + Math.sin(i * .5236) * R })).find(c => isLand(c.x, c.z) && !onRoad(c.x, c.z, .8) && !g.world.col.push({ ...c }, .6, .5, 1.9)); if (c) { q = c; break; } } /* am Gehweg, nicht auf der Fahrbahn */ const o = new THREE.Group(), f = makeFigure({ taxi: 0x37c8ff, medic: 0xffffff, vip: 0x9b5cff }[k], 0x27304f, Math.floor(rand(0, 40))), t = label({ taxi: '🙋 Fahrgast', medic: '🤕 Patient', vip: '⭐ VIP' }[k], '#fff', 'rgba(20,8,60,.8)'); if (k === 'medic') { f.userData.sit(); f.position.y = -.6; } if (k === 'vip') addHat(f, 'shades'); t.position.y = k === 'medic' ? 2.2 : 2.8; o.add(f, t); o.position.set(q.x, .06, q.z); g.scene.add(o); this.npc = { k, o, f }; }
+  cleanStep() { const g = this.g; if (this.npc) { this.npc.o.removeFromParent(); this.npc = null; } for (const i of this.items) i.m.removeFromParent(); this.items = []; g.fight.clear('q'); if (this.prey) { const c = this.prey; this.prey = null; const k = g.actors.cars.indexOf(c); if (k >= 0 && c !== g.car) { g.actors.cars.splice(k, 1); c.mesh.removeFromParent(); } } this.endRace(); }
   addItem(p, r, i, n) { const g = this.g, a = i / n * 6.28 + rand(0, .6), q = { x: p.x + Math.cos(a) * r * rand(.35, 1), z: p.z + Math.sin(a) * r * rand(.35, 1) }; g.world.col.push(q, .9, .5, 2); if (!isLand(q.x, q.z)) { q.x = p.x + rand(-3, 3); q.z = p.z + rand(-3, 3); } const m = new THREE.Mesh(this.gem, this.gemM.item); m.position.set(q.x, 1, q.z); g.scene.add(m); this.items.push({ ...q, m }); }
   win() {
     const a = this.a, g = this.g; this.a = null; this.cleanStep(); this.giveBack(a); const pay = Math.round(a.pay * (1 + (g.me.skills.pay || 0) * .08)); if (pay) g.earn(pay, true); if (a.xp) g.addXp(a.xp); g.fx.spark(g.pl.x, g.pl.y + 2, g.pl.z, 90, 0xffd84d, 10, 1.3); sfx.level(); g.ui.banner(a.winText || 'GESCHAFFT!', `${pay ? '+' + usd(pay) : ''}${a.xp ? `  +${Math.round(a.xp)} XP` : ''}`, 'good'); a.onWin?.(); g.save();
@@ -80,9 +83,10 @@ export class Quests {
   update(dt) {
     const g = this.g, { pl, car, me } = g, a = this.a; for (const p of this.people) { const d = dist(p.c.at[0], p.c.at[1], pl.x, pl.z), n = me.miss[p.id] || 0, open = n < D.MISSIONS[p.id].length && this.level() >= p.c.lvl; p.f.visible = d < 110; p.t.visible = d < 45; p.m.visible = open && d < 160; p.m.rotation.y = g.time * 2; p.m.position.y = 3.6 + Math.sin(g.time * 3) * .15; if (d < 12) { p.f.rotation.y = Math.atan2(pl.x - p.c.at[0], pl.z - p.c.at[1]); } p.f.userData.pose(g.time * 2, .05); }
     for (const f of this.flags) { const own = !!me.turfs[f.id]; f.red.visible = !own; f.green.visible = own; f.red.rotation.y = f.green.rotation.y = Math.sin(g.time + f.x) * .4; }
-    for (const c of this.chips) { const has = me.chips.includes(c.i); c.m.visible = !has && dist(c.x, c.z, pl.x, pl.z) < 90; if (c.m.visible) { c.m.rotation.y = g.time * 2.4; if (dist(c.x, c.z, pl.x, pl.z) < (car ? 2.8 : 1.6) && Math.abs(c.y - pl.y - 1) < 2.6) this.chip(c); } }
+    for (const c of this.chips) { const has = me.chips.includes(c.i); c.m.visible = !has && dist(c.x, c.z, pl.x, pl.z) < 90; if (c.m.visible) { const y = c.m.position.y = c.S?.razed ? 1.6 : c.y; c.m.rotation.y = g.time * 2.4; if (dist(c.x, c.z, pl.x, pl.z) < (car ? 2.8 : 1.6) && Math.abs(y - pl.y - 1) < 2.6) this.chip(c); } }
     for (const h of [...this.hearts]) { h.t -= dt; h.m.rotation.y = g.time * 3; if (dist(h.x, h.z, pl.x, pl.z) < 1.9 || h.t < 0) { if (h.t >= 0) { g.heal(22); sfx.pet(); } h.m.removeFromParent(); this.hearts.splice(this.hearts.indexOf(h), 1); } }
     for (const i of [...this.items]) { i.m.rotation.y = g.time * 2.5; if (dist(i.x, i.z, pl.x, pl.z) < (car ? 3 : 1.7) && pl.y < 3) { i.m.removeFromParent(); this.items.splice(this.items.indexOf(i), 1); sfx.cash(); g.fx.spark(i.x, 1, i.z, 14, 0xffd84d, 5, .5); } }
+    if (this.npc) { const { o, f, k } = this.npc; o.rotation.y = Math.atan2(pl.x - o.position.x, pl.z - o.position.z); if (k === 'taxi') f.userData.arm.rotation.x = -2.7 + Math.sin(g.time * 7) * .35; }
     if (this.race) this.raceStep(dt); if (a) this.step(dt, a); else { this.events(dt); this.tutorial(); } this.goals();
   }
   step(dt, a) {
@@ -107,12 +111,12 @@ export class Quests {
   job(k, mul = 1) {
     const g = this.g, n = g.me.stats['job_' + k] || 0, r = D.jobRank(n), J = D.JOBS[k], base = (70 + r * 34) * mul, far = 90 + r * 14; let steps, goals, time = 0, f = 1; const v = p => ({ x: p.x, z: p.z }), at = p => [p.x, p.z];
     if (k === 'parcel') { steps = Array.from({ length: 1 + (r > 3) + (r > 7) }, (_, i) => ({ go: `rand:55:${far + 40}`, t: `Paket ${i + 1} zustellen` })); f = steps.length * 1.1; }
-    if (k === 'taxi') { steps = [{ go: 'rand:25:110', veh: 1, t: 'Hol den Fahrgast ab' }, { go: `rand:80:${far + 90}`, veh: 1, t: 'Bring den Fahrgast ans Ziel', time: r > 3 ? 75 - r * 2 : 0 }]; f = 1.7; }
+    if (k === 'taxi') { steps = [{ go: 'rand:25:110', veh: 1, npc: 'taxi', t: 'Hol den Fahrgast ab' }, { go: `rand:80:${far + 90}`, veh: 1, t: 'Bring den Fahrgast ans Ziel', time: r > 3 ? 75 - r * 2 : 0 }]; f = 1.7; }
     if (k === 'express') { steps = [{ go: `rand:90:${far + 60}`, t: 'Eilpaket zustellen', time: Math.round(56 - r * 2) }]; if (r > 4) steps.push({ go: `rand:90:${far + 60}`, t: 'Zweites Eilpaket', time: Math.round(56 - r * 2) }); f = 1.7 * steps.length; }
-    if (k === 'medic') { steps = Array.from({ length: Math.min(5, 1 + Math.ceil(r / 2)) }, (_, i) => ({ go: 'rand:25:120', veh: 1, t: `Patient ${i + 1} einsammeln` })); steps.push({ go: 'shop:clinic', veh: 1, t: 'Ab in die KLINIK!' }); time = 75 + steps.length * 32 - r * 7; f = steps.length * 1.05; }
+    if (k === 'medic') { steps = Array.from({ length: Math.min(5, 1 + Math.ceil(r / 2)) }, (_, i) => ({ go: 'rand:25:120', veh: 1, npc: 'medic', t: `Patient ${i + 1} einsammeln` })); steps.push({ go: 'shop:clinic', veh: 1, t: 'Ab in die KLINIK!' }); time = 75 + steps.length * 32 - r * 7; f = steps.length * 1.05; }
     if (k === 'fire') { steps = [{ fires: 2 + Math.ceil(r / 2), t: 'Brände löschen (danebenstellen)' }]; time = 100 + r * 9; f = 1.6 + r * .42; }
     if (k === 'bounty') { steps = [{ chase: r > 6 ? 'sport' : r > 3 ? 'limo' : 'city', hp: 90 + r * 60, t: 'Stoppe den Flüchtigen' }]; if (r > 4) steps.push({ kill: 'rand:30:110', w: [['grunt', 2, 'gunner', r >> 1]], t: 'Nimm die Komplizen fest' }); f = 2.4; }
-    if (k === 'guard') { steps = [{ hold: 40 + r * 5, at: 'rand:20:90', w: ['grunt', 'gunner', ...(r > 4 ? ['ninja'] : []), ...(r > 7 ? ['heavy'] : [])], t: 'Beschütze den VIP' }]; f = 2.7; }
+    if (k === 'guard') { steps = [{ hold: 40 + r * 5, npc: 'vip', at: 'rand:20:90', w: ['grunt', 'gunner', ...(r > 4 ? ['ninja'] : []), ...(r > 7 ? ['heavy'] : [])], t: 'Beschütze den VIP' }]; f = 2.7; }
     if (k === 'demo') {
       const all = [...g.world.things.values()].filter(S => S.kind === 'tower' && S.lost < .05).map(S => ({ S, d: dist(S.x, S.z, g.pl.x, g.pl.z) })).filter(q => q.d > 45).sort((p, q) => p.d - q.d), fit = all.filter(q => q.S.h < 32 + r * 6); steps = [];
       for (const { S } of (fit.length > 2 ? fit : all).sort((p, q) => p.d - q.d + rand(-60, 60)).slice(0, r > 5 ? 2 : 1)) { if (!steps.length) { const n = nearestNode(S.x, S.z); steps.push({ steal: 'dozer', loan: 1, at: [roadX(n.i) + 3, roadZ(n.j) + 9 * (n.j > 2 ? -1 : 1)], t: 'Steig in den Bulldozer' }); } steps.push({ demo: [S.id], pct: 100, time: Math.round(170 - r * 8), t: 'Reiß das markierte Hochhaus ein' }); }
@@ -138,7 +142,7 @@ export class Quests {
     if (R.kind !== 'foot' && !g.car) { const t = { car: ['', 'city', 'sport', 'sport'][c], boat: c > 1 ? 'boat' : 'jet', fly: 'flyer' }[R.kind], own = g.me.cars.filter(q => q.hp > 0 && this.fits({ spec: VEHICLES[q.type], type: q.type }, R.kind)).sort((p, q) => VEHICLES[q.type].max - VEHICLES[p.type].max)[0]; if (this.loan && this.loan !== g.car) g.actors.drop(this.loan); if (own && VEHICLES[own.type].max >= VEHICLES[t].max) { g.callCar(own, true); g.car = g.actors.cars.find(v => v.own === own); } else { const v = new Vehicle(g, t, 0xff3df2, x, z, h, { free: true, turbo: c > 2 }); g.actors.cars.push(v); this.loan = v; g.car = v; } g.car.ai = null; }
     if (g.car) Object.assign(g.car, { x, z, y: R.kind === 'fly' ? y : R.kind === 'boat' ? -.95 : 0, h, mh: h, v: 0, vy: 0, hp: Math.max(60, g.car.hp), stun: 0 }); else Object.assign(g.pl, { x, z, y: 0, sy: 0, vy: 0, h }); g.yaw = h; g.pitch = .26; g.nitro = 1; g.lock = true;
     for (const v of [...g.actors.cars]) if (v !== g.car && v.ai?.mode === 'traffic' && dist(v.x, v.z, x, z) < 45) g.actors.relocate(v);
-    const rivals = Array.from({ length: 4 }, (_, i) => { const side = (i % 2 ? 1 : -1) * (R.kind === 'boat' ? 6 : 3.4), back = 6 + (i >> 1) * 7, col = [0x19f0ff, 0xffd84d, 0x37ff9f, 0xff5c3a][i], m = R.kind === 'foot' ? makeFigure(col, 0x15152a, i * 3) : makeVehicle({ car: ['', 'city', 'sport', 'hyper'][c], boat: c > 1 ? 'boat' : 'jet', fly: 'flyer' }[R.kind], col); g.scene.add(m); return { m, x: x - Math.sin(h) * back + Math.cos(h) * side, z: z - Math.cos(h) * back - Math.sin(h) * side, y: R.kind === 'fly' ? y : R.kind === 'boat' ? -.95 : 0, h, v: 0, i: 1, off: side * .55, skill: 1 - i * .035, ph: 0, done: 0 }; });
+    const rivals = Array.from({ length: 4 }, (_, i) => { const side = (i % 2 ? 1 : -1) * (R.kind === 'boat' ? 6 : 3.4), back = 6 + (i >> 1) * 7, col = [0x19f0ff, 0xffd84d, 0x37ff9f, 0xff5c3a][i], m = R.kind === 'foot' ? makeFigure(col, 0x15152a, i * 3) : makeVehicle({ car: ['', 'city', 'sport', 'hyper'][c], boat: c > 1 ? 'boat' : 'jet', fly: 'flyer' }[R.kind], col); if (R.kind === 'boat') addRider(m, c > 1 ? 'boat' : 'jet', col, i * 3); g.scene.add(m); return { m, x: x - Math.sin(h) * back + Math.cos(h) * side, z: z - Math.cos(h) * back - Math.sin(h) * side, y: R.kind === 'fly' ? y : R.kind === 'boat' ? -.95 : 0, h, v: 0, i: 1, off: side * .55, skill: 1 - i * .035, ph: 0, done: 0 }; });
     this.race = { id, c, R, P, n: P.length - 1, i: 1, t: -3.4, rivals, cb, rad: { car: 10, boat: 15, fly: 14, foot: 5 }[R.kind], tick: 4 };
   }
   fits(v, k) { return k === 'car' ? !v.spec.boat && !v.spec.fly : k === 'boat' ? !!v.spec.boat : !!v.spec.fly; }
