@@ -265,3 +265,24 @@ body:has(#moment.mini.on:not([hidden])) #banner{top:56%}
 .touch #party:not(.open)>div>div:not(:first-child),.touch #party:not(.open)>button.out{display:none}
 .touch.building #topbtns,.touch.building #t-fire,.touch.building #arrow,.touch.building #party{display:none}
 }
+
+/* Umkleide: links oder oben die Figur, daneben die Auswahl */
+#looks{width:100%;margin-top:10px;background:#4a2bb0;color:#fff;font-size:15px;padding:11px}
+#dress{position:fixed;inset:0;z-index:6;display:flex;justify-content:flex-end}#dress[hidden]{display:none}
+.dressing #hud,.dressing #start{visibility:hidden}
+#dress .stage{flex:1;min-width:0;cursor:grab;touch-action:none}#dress .stage:active{cursor:grabbing}
+#dress .side{width:min(460px,56vw);display:flex;flex-direction:column;gap:10px;padding:calc(16px + var(--t)) calc(16px + var(--r)) calc(16px + var(--b)) 16px;background:linear-gradient(165deg,#2a1068f7,#140a3cf7);color:#fff;border-left:2px solid var(--pink)}
+#dress header{display:flex;justify-content:space-between;align-items:center;gap:10px}#dress header b{color:#ffd84d;font-size:18px}
+#dress nav{display:flex;gap:6px}#dress nav button{flex:1;padding:11px 6px;font-size:14px;background:#ffffff1f;color:#fff}#dress nav .on{background:var(--pink);color:#2b0218}
+#dress .opts{flex:1;min-height:0;overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding:3px}
+#dress section{margin-bottom:14px}#dress h3{font-size:14px;margin:0 0 7px}
+#dress .grid{display:flex;flex-wrap:wrap;gap:7px}#dress .grid button{padding:11px 13px;font-size:14px;background:#ffffff1f;color:#fff}
+#dress .grid .on{outline:3px solid #ffd84d;outline-offset:0}
+#dress .grid .sw2{width:42px;height:42px;padding:0;border-radius:50%;border:2px solid #ffffff59}
+#dress .grid .good{flex:1 1 92px;max-width:112px;padding:9px 2px;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.15}
+.good b{font-size:25px}.good span{font-size:13px}.good small{font-size:13px;color:#8dffc6}.good.lock small{color:#ffd84d}
+#dress .offer{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px;line-height:1.35;background:#ffffff17;border-radius:8px;padding:9px 11px}#dress .offer[hidden]{display:none}
+#dress .offer button{flex:none;background:#19f0ff;color:#0b1a3a}
+#dress footer{display:flex;gap:8px}#dress footer button{padding:13px;background:#4a2bb0;color:#fff}#dress footer .main{flex:1;background:var(--pink);color:#2b0218;font-size:18px}
+@media (orientation:portrait) and (max-width:900px){#dress{flex-direction:column}#dress .side{width:100%;height:60%;padding:12px calc(12px + var(--r)) calc(12px + var(--b)) calc(12px + var(--l));border-left:0;border-top:2px solid var(--pink)}#dress header h2{font-size:20px}}
+@media (max-height:480px) and (orientation:landscape){#dress .side{gap:7px;padding:calc(8px + var(--t)) calc(10px + var(--r)) calc(8px + var(--b)) 10px}#dress nav button{padding:9px 6px}#dress header h2{font-size:18px}#dress .offer{padding:6px 9px;font-size:13px}#dress footer button{padding:10px}#dress section{margin-bottom:10px}}

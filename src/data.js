@@ -218,7 +218,7 @@ export const TUTORIAL = [
   { t: tr('Erreiche Stufe 3 (Jobs, Rennen und Missionen geben XP)'), test: 'level', pay: 300 },
   { t: tr('Verteile deinen Skillpunkt im Handy'), test: 'skill', pay: 300 },
 ];
-export const HATS = { none: [tr('Kein Hut'), 0], cap: [tr('Kappe'), 150], shades: [tr('Neonbrille'), 300], mohawk: [tr('Irokese'), 600], helmet: [tr('Astrohelm'), 2500], horns: [tr('Hörner'), 4000], halo: [tr('Heiligenschein'), -1], crown: [tr('Krone von NEON CITY'), -1] };
+export const HATS = { none: [tr('Kein Hut'), 0], cap: [tr('Kappe'), 150], shades: [tr('Neonbrille'), 300], mohawk: [tr('Irokese'), 600], helmet: [tr('Astrohelm'), 2500], horns: [tr('Hörner'), 4000], halo: [tr('Heiligenschein'), -1], crown: [tr('Krone von NEON CITY'), -1], phones: [tr('Kopfhörer'), 500], ears: [tr('Katzenohren'), 750], cowboy: [tr('Cowboyhut'), 1200], tophat: [tr('Zylinder'), 1800] };
 export const SHOPS_BUFF = [['Hyperburger', tr('Volles Leben'), 30, 'hp'], [tr('Plasma-Shake'), tr('60 s lang doppeltes Nitro'), 80, 'nitro'], [tr('Power-Bowl'), tr('90 s lang +50 % Schaden'), 160, 'power'], [tr('Glückskeks'), tr('3 min lang +50 % XP'), 300, 'xp']];
 
 // Schanzen in den neuen Gebieten: x, z, Richtung, Breite, Länge, Höhe, Fußhöhe

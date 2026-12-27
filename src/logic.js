@@ -1,6 +1,7 @@
 // Reine Spielregeln und Stadtplan - ohne Grafik, damit alles testbar bleibt.
 import { tr, lang } from './i18n.js';
 import * as D from './data.js';
+import { cleanLook, cleanWear, dressed, packLook } from './looks.js';
 export const P = 50, ROAD = 12, BLOCK = 38, COLS = 9, ROWS = 5;
 export const WORLD = { x0: -660, x1: 660, z0: -560, z1: 690 }, START = { x: 0, z: 136 }, MAX_PLAYERS = 20, MAX_BUILDS = 500;
 export const blockX = c => (c - 4) * P, blockZ = r => (r - 2) * P;
@@ -154,7 +155,7 @@ export function title(rep) {
 export const newWorldState = () => ({ builds: [], owners: {}, levels: {} });
 export const newPlayer = () => ({
   pid: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), name: 'Spieler', money: 250, rep: 0,
-  bag: [], items: {}, cars: [], esc: [], done: [], pet: null, shirt: 0x00b8d9, x: START.x, z: START.z,
+  bag: [], items: {}, cars: [], esc: [], done: [], pet: null, shirt: 0x00b8d9, look: null, wear: [], x: START.x, z: START.z,
   btn: 1, xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, chips: [], fish: {}, hi: {}, goals: [], seen: [], scrap: 0, ins: 0, tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, perf: 0, res: 0, auto: null, full: 0, daily: '',
 });
 
@@ -208,6 +209,7 @@ export function cleanEvent(e) {
     case 'ko': return id(e.by) ? { k: 'ko', by: e.by } : null;
     case 'hav': return int(e.n, 1, 1e7) ? { k: 'hav', n: e.n } : null;
     case 'sos': return ['bust', 'ko', 'ok'].includes(e.w) ? { k: 'sos', w: e.w } : null;
+    case 'look': { const l = cleanLook(e.l); return l && { k: 'look', l: packLook(l) }; }
     case 'free': return id(e.to) ? { k: 'free', to: e.to, name: cleanName(e.name) } : null;
     case 'team': return int(e.amt, 0, 5000) && int(e.xp, 0, 5000) ? { k: 'team', amt: e.amt, xp: e.xp } : null;
     default: return null;
@@ -263,6 +265,7 @@ export function cleanPlayer(p) {
   if (Array.isArray(p.goals)) d.goals = p.goals.filter(g => g && D.GOALS.some(q => q[0] === g.k) && num(g.n, 1e9) && g.n > 0 && num(g.b, 1e12)).slice(0, 3).map(g => ({ k: g.k, n: g.n, b: g.b }));
   if (Array.isArray(p.seen)) d.seen = [...new Set(p.seen.filter(k => has(REGIONS, k)))]; if (num(p.scrap, 1e6)) d.scrap = Math.max(0, Math.floor(p.scrap)); if (int(p.ins, 0, 3)) d.ins = p.ins;
   if (int(p.tut, 0, 99)) d.tut = p.tut; if (Array.isArray(p.hats)) d.hats = p.hats.filter(h => has(D.HATS, h)).slice(0, 20); if (has(D.HATS, p.hat)) d.hat = p.hat;
+  d.wear = cleanWear(p.wear); d.look = dressed(cleanLook(p.look), d); if (d.hat !== 'none' && D.HATS[d.hat][1] && !d.hats.includes(d.hat)) d.hat = 'none';
   if (num(p.tod, 24) && p.tod >= 0) d.tod = p.tod; if (int(p.arena, 0, 9999)) d.arena = p.arena; if (int(p.station, 0, 3)) d.station = p.station; if (int(p.gfx, 0, 2)) d.gfx = p.gfx; if (int(p.perf, 0, 4)) d.perf = p.perf; if (int(p.res, 0, 2)) d.res = p.res; if (int(p.auto, 0, 5)) d.auto = p.auto; if (int(p.full, 0, 1)) d.full = p.full; if (int(p.btn, 0, 2)) d.btn = p.btn; if (typeof p.daily === 'string') d.daily = p.daily.slice(0, 10);
   return d;
 }
