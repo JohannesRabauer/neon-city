@@ -88,7 +88,7 @@ export class Wreck {
   }
   // Große Einstürze zerfallen in Brocken: Sie kippen einzeln, reißen auseinander und zerplatzen am Boden.
   fall(S, cells, dx = 0, dz = 0, big = false) {
-    if (this.rig?.ready && !big && dist(S.x, S.z, this.g.pl.x, this.g.pl.z) < 200) { this.rig.loose(S, cells, dx, dz); this.shut(S, cells); return; }
+    if (this.rig?.on && !big && dist(S.x, S.z, this.g.pl.x, this.g.pl.z) < 200) { this.rig.loose(S, cells, dx, dz); this.shut(S, cells); return; }
     const g = this.g, before = S.lost, show = dist(S.x, S.z, g.pl.x, g.pl.z) < 260, A = S.grid.nx * S.grid.nz, low = Math.floor(Math.min(...cells) / A), size = big ? clamp(Math.ceil(Math.cbrt(cells.length / (this.small ? 8 : 20)) * 1.5), 4, 9) : 4;
     for (const h of S.hang) if (cells.includes(h.cell)) h.m.visible = false; const parts = [];
     if (show) for (const q of clumps(S, cells, size)) { if (q.length < 3 || parts.length > (this.small ? 16 : 44)) { for (const c of q.slice(0, 6)) { const [x, y, z] = cellPos(S, c); this.bit(x, y, z, S.k.cs * .6, pick(this.palette(S, c)), dx * 3 + rand(-1, 1), rand(-1, 1), dz * 3 + rand(-1, 1)); } continue; } parts.push([q, this.part(S, q)]); }
@@ -100,7 +100,7 @@ export class Wreck {
   // Zellen verschwinden (sie leben als Körper weiter), Schaden wird gezählt
   shut(S, cells) { if (!cells.length) return; const before = S.lost; for (const h of S.hang) if (cells.includes(h.cell)) h.m.visible = false; kill(S, cells, this.g.world.col); S.t = this.g.time; this.account(S, (S.lost - before) * S.v, cells[0], [S.x, 2, S.z]); }
   collapse(S, c) {
-    if (this.rig?.ready && dist(S.x, S.z, this.g.pl.x, this.g.pl.z) < 200) { if (S.k.str > 7) sfx.rumble(); this.parting(S, 1); if (this.rig.topple(S, c)) return; }
+    if (this.rig?.on && dist(S.x, S.z, this.g.pl.x, this.g.pl.z) < 200) { if (S.k.str > 7) sfx.rumble(); this.parting(S, 1); if (this.rig.topple(S, c)) return; }
     const g = this.g, A = S.grid.nx * S.grid.nz, all = rest(S), up = all.filter(i => i >= (c.l + 1) * A); let low = all.filter(i => i < (c.l + 1) * A && (!c.l || i >= c.l * A)); if (S.k.str > 7) { sfx.rumble(); g.fx.shake = Math.max(g.fx.shake, clamp(1.1 - dist(S.x, S.z, g.pl.x, g.pl.z) / 90, 0, .9)); }
     if (c.l < 5 || up.length > all.length * .35) low = all.filter(i => i < (c.l + 1) * A); const l = Math.hypot(c.dx, c.dz) || 1; if (up.length) this.fall(S, up, c.dx / l, c.dz / l, true); if (low.length) { const before = S.lost; kill(S, low, g.world.col); const k = Math.max(1, Math.floor(low.length / 50)); for (let j = 0; j < low.length; j += k) { const i = low[j], [x, y, z] = cellPos(S, i); this.burst(x, y, z, 2, this.palette(S, i), 6, 0, 0, .55); if (j % 2 < k) this.puff(x, y, z, 3); } this.account(S, (S.lost - before) * S.v, low[0]); }
     this.finish(S);
@@ -159,7 +159,7 @@ export class Wreck {
     const g = this.g, { pl, car } = g, C = this.chain; let work = 0; this.tanks(dt); this.rig?.update(dt);
     for (const S of this.live) {
       if (S.chk > 0 && (S.chk -= dt) <= 0) { S.chk = 0; if (S.tip) { S.chk = .3; continue; } const r = support(S); if (r.crash) this.collapse(S, r.crash); else if (r.fall.length || S.lost > .88 && S.n > 40) { this.fall(S, S.lost > .88 ? rest(S) : r.fall); if (S.razed) { this.rubble(S); this.razed(S); } else S.chk = .3; } }
-      if (S.dirty && !(S.rt > g.time) && work < 3) { work++; S.rt = g.time + (S.n > 300 ? .05 : 0); redraw(S); }
+      if (S.dirty && !(S.rt > g.time) && work < 3) { work++; S.rt = g.time + (S.n > 300 ? .05 : 0); redraw(S, S.veil ? 8 : 5); if (S.dirty) S.rt = 0; }
     }
     for (const v of [...g.actors.cars]) {
       if (v.fuse) { v.fuse -= dt; if (Math.random() < dt * 26) { g.fx.spark(v.x, v.y + 1.3, v.z, 2, pick([0xff5c1a, 0xffb02a]), 3, .7, -4); if (Math.random() < .3) this.puff(v.x, v.y + 1.8, v.z, .9, 0x3a3644); } if (v.fuse <= 0) this.boom(v); }

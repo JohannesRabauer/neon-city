@@ -39,10 +39,11 @@ function clip(S, b, fn) { // zerlegt einen Quader in Zellen; Bit in cut = Schnit
         fn(i + g.nx * (j + g.nz * l), [(r + s) / 2, a, (p + q) / 2, s - r, e - a, q - p], (s < x1 ? 1 : 0) | (r > x0 ? 2 : 0) | (e < y1 ? 4 : 0) | (a > y ? 8 : 0) | (q < z1 ? 16 : 0) | (p > z0 ? 32 : 0)); } } }
 }
 const live = p => p.ref.mesh;
+const keep = p => { p.save ||= p.ref.mesh.geometry.attributes.position.array.slice(p.s * 3, (p.s + p.n) * 3); };
 export function hideParts(S) {
-  for (const p of S.parts) { if (!live(p) || p.save) continue; const a = p.ref.mesh.geometry.attributes.position; p.save = a.array.slice(p.s * 3, (p.s + p.n) * 3); a.array.fill(-60, p.s * 3, (p.s + p.n) * 3); a.addUpdateRange(p.s * 3, p.n * 3); a.needsUpdate = true; }
+  for (const p of S.parts) { if (!live(p) || p.hid) continue; keep(p); p.hid = true; const a = p.ref.mesh.geometry.attributes.position; a.array.fill(-60, p.s * 3, (p.s + p.n) * 3); a.addUpdateRange(p.s * 3, p.n * 3); a.needsUpdate = true; }
 }
-export function showParts(S) { for (const p of S.parts) { if (!p.save || !live(p)) continue; const a = p.ref.mesh.geometry.attributes.position; a.array.set(p.save, p.s * 3); p.save = null; a.addUpdateRange(p.s * 3, p.n * 3); a.needsUpdate = true; } }
+export function showParts(S) { for (const p of S.parts) { if (!p.save || !live(p)) continue; const a = p.ref.mesh.geometry.attributes.position; a.array.set(p.save, p.s * 3); p.save = null; p.hid = false; a.addUpdateRange(p.s * 3, p.n * 3); a.needsUpdate = true; } }
 // Kopie der Originalteile als freies Objekt (für umgefahrene Laternen, Palmen ...)
 export function copyParts(S, cy) {
   const o = new THREE.Group(), by = new Map(); for (const p of S.parts) if (live(p) && p.type !== 'pool') { const m = p.ref.mesh.material; if (m === MAT || m === GLOW) by.has(m) ? by.get(m).push(p) : by.set(m, [p]); }
@@ -66,7 +67,7 @@ export function open(S, col) {
   for (const p of P) if (p.raw && p.cell >= 0 && !cells.has(p.cell)) { const [a, b, c] = cellPos(S, p.cell); let m = 1e9; for (const q of cells) { const [u, v, w] = cellPos(S, q), d = Math.hypot(u - a, v - b, w - c); if (d < m) { m = d; p.cell = q; } } } // Zierteile außerhalb hängen am nächsten Mauerstück
   S.cells = cells; S.by = new Map(); S.chunks = new Map(); S.fresh = new Set(); S.over = new Map();
   for (const p of P) { p.ch = p.cell < 0 ? -1 : chunk(g, p.cell); const a = S.by.get(p.cell), b = S.chunks.get(p.ch); a ? a.push(p) : S.by.set(p.cell, [p]); if (b) b.push(p); else { S.chunks.set(p.ch, [p]); S.fresh.add(p.ch); } }
-  S.hang.forEach(q => { q.cell = cellId(S, q.x, q.y, q.z); }); if (S.loose === undefined) S.loose = support(S).fall; S.pin = S.loose.length ? new Set(S.loose) : null; hideParts(S);
+  S.hang.forEach(q => { q.cell = cellId(S, q.x, q.y, q.z); }); if (S.loose === undefined) S.loose = support(S).fall; S.pin = S.loose.length ? new Set(S.loose) : null; for (const p of S.parts) if (live(p)) keep(p); S.veil = true;
 }
 // Netzstücke: Nach einem Treffer wird nur die Umgebung neu gebaut, nicht das ganze Haus.
 const chunk = (g, c) => { const i = c % g.nx, j = Math.floor(c / g.nx) % g.nz, l = Math.floor(c / g.nx / g.nz); return Math.floor(l / 7) * 4 + (g.nx > 7 && i >= g.nx / 2 ? 1 : 0) + (g.nz > 7 && j >= g.nz / 2 ? 2 : 0); };
@@ -81,11 +82,14 @@ export function mesh(S, all = false, list = S.pieces) { // Gruppe je Ursprungsne
   }
   return by;
 }
-export function redraw(S) {
-  if (!S.grid) return; S.dirty = false; for (const ch of S.fresh) {
+// ms: Zeitbudget. Was nicht hineinpasst, folgt in den nächsten Bildern. Beim ersten Mal bleibt das Original stehen, bis alle Stücke fertig sind.
+export function redraw(S, ms = 1e9) {
+  if (!S.grid) return; const t = performance.now(); for (const ch of S.fresh) {
+    S.fresh.delete(ch);
     S.over.get(ch)?.forEach(m => { m.removeFromParent(); m.geometry.dispose(); }); const out = []; S.over.set(ch, out);
-    for (const [ref, G] of mesh(S, false, S.chunks.get(ch) || [])) { const src = ref.mesh, m = G.mesh(src.material); m.castShadow = src.castShadow; m.receiveShadow = src.receiveShadow; m.renderOrder = src.renderOrder; src.parent?.add(m); out.push(m); }
-  } S.fresh.clear();
+    for (const [ref, G] of mesh(S, false, S.chunks.get(ch) || [])) { const src = ref.mesh, m = G.mesh(src.material); m.castShadow = src.castShadow; m.receiveShadow = src.receiveShadow; m.renderOrder = src.renderOrder; m.visible = !S.veil; src.parent?.add(m); out.push(m); }
+    if (performance.now() - t > ms) break;
+  } S.dirty = S.fresh.size > 0; if (S.veil && !S.dirty) { S.veil = false; hideParts(S); S.over.forEach(a => a.forEach(m => { m.visible = true; })); }
 }
 export function kill(S, list, col) { // liefert wirklich zerstörte Zellen
   open(S, col); const out = []; if (!S.grid) { if (S.dead[0]) return out; S.dead[0] = 1; S.razed = true; S.lost = 1; hideParts(S); if (S.mesh) S.mesh.visible = false; S.solids.forEach(c => col.remove(c)); S.hang.forEach(q => { q.m.visible = false; }); return [0]; }

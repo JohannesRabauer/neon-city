@@ -5,15 +5,17 @@ import { Colliders } from './physics.js';
 import { open, near, clumps, cellPos } from './break.js';
 import { shade } from './models.js';
 import { clamp, dist, isLand, FLOOR, WORLD } from './logic.js';
+import { Pace } from './pace.js';
 
 const rand = (a, b) => a + Math.random() * (b - a), V = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion(), GRAV = 12;
 let R = null;
 
 export class Rigid {
   constructor(wreck, small) {
-    this.w = wreck; this.g = wreck.g; this.small = small; this.H = small ? 1 / 30 : 1 / 60; this.max = small ? 48 : 150; this.size = small ? 7 : 5; this.bodies = []; this.byCol = new Map(); this.fixed = new Map(); this.tips = []; this.jobs = []; this.acc = 0; this.ready = false; this.ms = 0; this.stat = { step: [], sync: [], make: [] };
+    this.w = wreck; this.g = wreck.g; this.small = small; this.H = small ? 1 / 30 : 1 / 60; this.max = small ? 48 : 150; this.size = small ? 7 : 5; this.bodies = []; this.byCol = new Map(); this.fixed = new Map(); this.tips = []; this.jobs = []; this.acc = 0; this.ready = false; this.ms = 0; this.pace = new Pace(small); this.top = this.max; this.big = this.size; this.stat = { step: [], sync: [], make: [] };
     this.fire = new Fire(this, small); this.load();
   }
+  get on() { return this.ready && this.pace.level < 3; } // sonst übernimmt der einfache Einsturz
   async load() {
     try {
       R = (await import('@dimforge/rapier3d-simd-compat')).default; await R.init(); const w = this.world = new R.World({ x: 0, y: -GRAV, z: 0 }); w.timestep = this.H; w.numSolverIterations = this.small ? 3 : 4; this.q = new R.EventQueue(true);
@@ -63,10 +65,10 @@ export class Rigid {
   topple(S, c) {
     const w = this.w, g = this.g, G = S.grid, A = G.nx * G.nz, l = Math.hypot(c.dx, c.dz), a = rand(0, 6.283), dx = l > .02 ? c.dx / l : Math.sin(a), dz = l > .02 ? c.dz / l : Math.cos(a), live = [...S.cells].filter(i => !S.dead[i]), up = live.filter(i => i >= (c.l + 1) * A), row = live.filter(i => i >= c.l * A && i < (c.l + 1) * A), ext = (Math.abs(dx) * S.w + Math.abs(dz) * S.d) / 2;
     const near0 = row.filter(i => { const [x, , z] = cellPos(S, i); return (x - S.x) * dx + (z - S.z) * dz > -ext * .55; }), hinge = row.filter(i => !near0.includes(i)); if (!up.length) return false;
-    S.tip = true; this.jobs.push({ S, j: this.job(S, up, this.size), go: ps => this.release(S, c, up, near0, hinge, dx, dz, ps) }); return true;
+    S.tip = true; const out = [], j = this.prep(S, up, out); j.out = out; this.jobs.push({ S, j, go: ps => this.release(S, c, up, near0, hinge, dx, dz, ps) }); return true;
   }
   release(S, c, up, near0, hinge, dx, dz, ps) {
-    const w = this.w; if (!ps.length || !S.open) { S.tip = false; for (const p of ps) this.free(p); return; } this.room(Math.ceil(up.length / 45)); this.around(S.x, S.z, S.h + Math.max(S.w, S.d), S); S.prec = c.l; w.shut(S, [...up, ...near0]); this.group(S, true);
+    const w = this.w; if (!ps.length || !S.open) { S.tip = false; for (const p of ps) this.free(p); return; } this.room(Math.ceil(up.length / 45)); S.prec = c.l; w.shut(S, [...up, ...near0]); this.group(S, true);
     const b = this.fresh(ps, { x: 0, y: 0, z: 0 }, { x: dz * .02, y: 0, z: -dx * .02 }, { big: true, bent: S.h < 24 ? 1 : 0, bend: rand(.2, .5) }); S.tip = true; this.tips.push({ S, b, hinge, t: 0, l: c.l, dx, dz }); for (const i of near0) if (Math.random() < .5) { const [x, y, z] = cellPos(S, i); w.burst(x, y, z, 1, w.palette(S, i), 5, dx * 4, dz * 4, .5); }
     if (Math.random() < .5 || S.hot) for (let i = 0; i < (this.small ? 2 : 4); i++) this.fire.lit({ p: ps[Math.floor(rand(0, ps.length))] });
   }
@@ -80,22 +82,27 @@ export class Rigid {
     this.fixed.set(S, { cs, v: this.ver(S), t: this.g.time });
   }
   ver(S) { return S.open ? 1 + (S.nd || 0) : 0; }
-  around(x, z, r, not) { const seen = new Set(); for (const c of this.g.world.col.query(x - r, z - r, x + r, z + r)) if (c.S?.grid && c.S !== not) seen.add(c.S); for (const S of seen) if (!this.fixed.has(S)) this.group(S); }
+  *around(x, z, r, not) { const seen = new Set(); for (const c of this.g.world.col.query(x - r, z - r, x + r, z + r)) if (c.S?.grid && c.S !== not) seen.add(c.S); for (const S of seen) if (!this.fixed.has(S)) { this.group(S); yield; } }
+  *prep(S, cells, out) { yield* this.make(S, cells, this.size, out); yield* this.around(S.x, S.z, S.h + Math.max(S.w, S.d), S); } // verteilt sich über mehrere Bilder
   // --- Bildschleife ---
   update(dt) {
     if (!this.ready) return; const t0 = performance.now(); while (this.jobs.length && performance.now() - t0 < (this.small ? 3 : 5)) { const q = this.jobs[0]; let done; do done = q.j.next().done; while (!done && performance.now() - t0 < (this.small ? 3 : 5)); if (done) { this.jobs.shift(); const a = performance.now(); q.go(q.j.out); this.stat.make.push(performance.now() - a); } }
     if (this.bodies.length || this.tips.length) {
       for (const [S, f] of this.fixed) if (f.v !== this.ver(S) && (S.tip || this.g.time - f.t > .4)) this.group(S);
-      this.acc = Math.min(this.acc + dt, this.H * 3); let n = 0; while (this.acc >= this.H) { this.acc -= this.H; n++; for (const b of this.bodies) if (!b.still) { b.p0.copy(b.p1); b.q0.copy(b.q1); } this.world.step(this.q); this.read(); this.events(); } if (n) this.stat.step.push((performance.now() - t0) / n);
+      this.acc = Math.min(this.acc + dt, this.H * (this.pace.now.steps + .99)); let n = 0; while (this.acc >= this.H) { this.acc -= this.H; n++; for (const b of this.bodies) if (!b.still) { b.p0.copy(b.p1); b.q0.copy(b.q1); } this.world.step(this.q); this.read(); this.events(); } if (n) this.stat.step.push((performance.now() - t0) / n);
       const t1 = performance.now(), k = this.acc / this.H; for (const b of this.bodies) if (!b.still) { b.B.position.lerpVectors(b.p0, b.p1, k); b.B.quaternion.slerpQuaternions(b.q0, b.q1, k); } this.life(dt); this.tipping(dt); this.stat.sync.push(performance.now() - t1);
-    } else if (this.fixed.size) { for (const f of this.fixed.values()) for (const c of f.cs) { this.byCol.delete(c.handle); this.world.removeCollider(c, false); } this.fixed.clear(); }
-    this.fire.update(dt); this.ms = performance.now() - t0; this.meter();
+    } else if (this.fixed.size && !this.jobs.length) { for (const f of this.fixed.values()) for (const c of f.cs) { this.byCol.delete(c.handle); this.world.removeCollider(c, false); } this.fixed.clear(); }
+    this.fire.update(dt); this.ms = performance.now() - t0; this.tune(); this.meter();
+  }
+  tune() { // Rechenzeit im Rahmen halten, überzählige Brocken nacheinander entfernen
+    const now = performance.now(), gap = now - (this.lastT ?? now); this.lastT = now; if (this.pace.tick(this.ms, gap, this.jobs.length > 0 || this.bodies.some(b => !b.still))) { const p = this.pace.now; this.max = Math.round(this.top * p.max); this.size = this.big + p.size; this.fire.cap = Math.round(this.fire.max * p.fire); }
+    if (this.bodies.length > this.max) { let o = null; for (const b of this.bodies) if (b.ps.length === 1 && b.t > 1.5 && (!o || (b.still ? 99 : 0) + b.t > (o.still ? 99 : 0) + o.t)) o = b; if (o) this.remove(o); }
   }
   // Anzeige für den Versuch: Bildrate, längstes Bild, Rechenzeit der Physik
   meter() {
     const now = performance.now(), m = this.mt ??= { t: now, last: now, n: 0, max: 0, phys: 0, low: 999 }, f = now - m.last; m.last = now; if (f > 1000) { m.t = now; m.n = 0; return; } m.n++; m.max = Math.max(m.max, f); m.phys = Math.max(m.phys, this.ms); if (now - m.t < 1000) return;
     const fps = Math.round(m.n / (now - m.t) * 1000); if (this.bodies.length) m.low = Math.min(m.low, fps); if (!this.el) { this.el = document.createElement('div'); this.el.style.cssText = 'position:fixed;left:50%;bottom:2px;transform:translateX(-50%);z-index:3;font:600 12px monospace;color:#fff;background:#0009;padding:2px 8px;border-radius:6px;pointer-events:none;white-space:nowrap'; document.body.append(this.el); }
-    this.el.textContent = `${fps} fps (min ${m.low === 999 ? '-' : m.low}) | max ${Math.round(m.max)} ms | phys ${m.phys.toFixed(1)} ms | ${this.bodies.length}`; m.t = now; m.n = 0; m.max = m.phys = 0;
+    this.el.textContent = `${fps} fps (min ${m.low === 999 ? '-' : m.low}) | max ${Math.round(m.max)} ms | phys ${m.phys.toFixed(1)} ms | ${this.bodies.length} | L${this.pace.level}`; m.t = now; m.n = 0; m.max = m.phys = 0;
   }
   read() { for (const b of this.bodies) { const s = b.rb.isSleeping(); if (s && b.still) continue; b.p1.copy(b.rb.translation()); b.q1.copy(b.rb.rotation()); if (!s) { const v = b.rb.linvel(), h = Math.hypot(v.x, v.z), k = h > 14 ? 14 / h : 1; if (k < 1 || v.y > 7) b.rb.setLinvel({ x: v.x * k, y: Math.min(7, v.y), z: v.z * k }, false); } // überlappende Brocken sollen sich nicht wegkatapultieren
       if (s !== !!b.still) { b.still = s; if (s) { b.p0.copy(b.p1); b.q0.copy(b.q1); b.B.position.copy(b.p1); b.B.quaternion.copy(b.q1); } this.solid(b, s); } } }
@@ -123,7 +130,7 @@ export class Rigid {
       if (t.cut && (b.gone || t.t > 9)) this.tips.splice(this.tips.indexOf(t), 1); }
   }
   life(dt) {
-    const { pl, car } = this.g, w = this.w, T = this.small ? 40 : 120; for (const b of [...this.bodies]) {
+    const { pl, car } = this.g, w = this.w, T = (this.small ? 40 : 120) * this.pace.now.life; for (const b of [...this.bodies]) {
       b.t += b.still ? dt : dt * .5; if (b.p1.y < 1.5 && b.ps.length === 1 && !isLand(b.p1.x, b.p1.z)) { this.g.fx.spark(b.p1.x, .2, b.p1.z, 14, 0x9be8ff, 9, .8); this.remove(b); continue; }
       // Hohe Türme reißen beim Kippen in der Mitte
       if (!b.bent && b.ps.length > 5) { const an = Math.acos(clamp(W.set(0, 1, 0).applyQuaternion(b.q1).y, -1, 1)); if (an > b.bend) { let a = 1e9, e = -1e9; for (const p of b.ps) { a = Math.min(a, p.rel.y); e = Math.max(e, p.rel.y); } const cut = a + (e - a) * rand(.4, .65), up = b.ps.filter(p => p.rel.y > cut), lo = b.ps.filter(p => p.rel.y <= cut); b.bent = 1; if (up.length && lo.length) { for (const p of up.slice(0, 4)) { const q = this.spot(p, new THREE.Vector3()); w.puff(q.x, q.y, q.z, 3); w.burst(q.x, q.y, q.z, 3, p.pal, 5, 0, 0, .5); } const t = this.tips.find(t => t.b === b); this.split(b, [lo, up], .4); if (t) { t.b = this.bodies.at(-2); } continue; } } }
@@ -141,10 +148,10 @@ export class Rigid {
 const HOT = [0xff4a08, 0xff7a10, 0xffb52a, 0xe02c04, 0xff9018];
 class Fire {
   constructor(r, small) {
-    this.r = r; this.g = r.g; this.w = r.w; this.max = small ? 16 : 44; this.list = []; this.t = 0; this.per = small ? 2 : 3; this.N = this.max * this.per; const geo = new THREE.ConeGeometry(.5, 1, 5, 1, true).translate(0, .5, 0);
+    this.r = r; this.g = r.g; this.w = r.w; this.max = this.cap = small ? 16 : 44; this.list = []; this.t = 0; this.per = small ? 2 : 3; this.N = this.max * this.per; const geo = new THREE.ConeGeometry(.5, 1, 5, 1, true).translate(0, .5, 0);
     this.m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity: .72, depthWrite: false, side: THREE.DoubleSide }), this.N); this.m.frustumCulled = false; this.m.count = 0; for (let i = 0; i < this.N; i++) this.m.setColorAt(i, new THREE.Color(HOT[i % 5])); this.g.scene.add(this.m); this.o = new THREE.Object3D();
   }
-  lit(f) { if (this.list.length >= this.max) return; if (f.p ? this.list.some(q => q.p === f.p) : this.list.some(q => q.S === f.S && q.c === f.c)) return; f.t = 0; f.end = f.p ? rand(10, 26) : rand(7, 14); f.s = rand(.8, 1.5); f.k = rand(0, 9); this.list.push(f); if (f.S) { f.S.burn = (f.S.burn || 0) + 1; this.char(f.S, f.c); } }
+  lit(f) { if (this.list.length >= this.cap) return; if (f.p ? this.list.some(q => q.p === f.p) : this.list.some(q => q.S === f.S && q.c === f.c)) return; f.t = 0; f.end = f.p ? rand(10, 26) : rand(7, 14); f.s = rand(.8, 1.5); f.k = rand(0, 9); this.list.push(f); if (f.S) { f.S.burn = (f.S.burn || 0) + 1; this.char(f.S, f.c); } }
   // Zellen am Rand einer Explosion fangen Feuer
   start(S, x, y, z, n) { if (!S.grid || !S.open || S.razed) return; S.hot = true; const a = [...S.cells].filter(c => !S.dead[c]).map(c => { const p = cellPos(S, c); return [Math.hypot(p[0] - x, p[1] - y, p[2] - z), c]; }).sort((p, q) => p[0] - q[0]).slice(0, n * 3); for (let i = 0; i < n && a.length; i++) this.lit({ S, c: a.splice(Math.floor(rand(0, a.length)), 1)[0][1], mine: S.mine }); }
   char(S, c) { for (const p of S.by?.get(c) || []) if (p.c !== undefined && !p.burnt) { p.burnt = true; p.c = shade(p.c, -.72); } if (S.chunks) for (const [ch, ps] of S.chunks) if (ps.some(p => p.cell === c)) { S.fresh.add(ch); S.dirty = true; break; } }
