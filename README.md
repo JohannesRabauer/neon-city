@@ -86,6 +86,8 @@ npm run build
 
 Technik: [Three.js](https://threejs.org), PeerJS und Vite. Jeder Push auf `main` wird getestet, gebaut und auf GitHub Pages veröffentlicht.
 
+**Versuch: echte Physik.** Mit `?physics` an der Adresse kippen Hochhäuser, zerbrechen und brennen. Unten im Bild stehen Bildrate und Rechenzeit. Die Physik rechnet [Rapier](https://rapier.rs) (Apache 2.0, [Lizenztext](public/rapier-license.txt)).
+
 | Datei | Inhalt |
 |---|---|
 | `src/logic.js` | Spielregeln, Preise, Prüfung von Netzwerkdaten |
