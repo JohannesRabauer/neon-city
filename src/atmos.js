@@ -41,16 +41,16 @@ export class Atmos {
         }` }));
     this.sky.frustumCulled = false; this.sky.renderOrder = -10; s.add(this.sky);
     const w = new THREE.PlaneGeometry(2600, 2600, 1, 1); w.rotateX(-Math.PI / 2);
-    this.sea = new THREE.Mesh(w, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { deep: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, sun: { value: new THREE.Vector3() }, t: { value: 0 }, disc: { value: 0 }, night: { value: 0 } },
+    this.sea = new THREE.Mesh(w, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { vf: { value: 720 }, deep: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, sun: { value: new THREE.Vector3() }, t: { value: 0 }, disc: { value: 0 }, night: { value: 0 } },
       vertexShader: 'varying vec3 w; void main(){ vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
-      fragmentShader: `varying vec3 w; uniform vec3 deep,hor,mid,sun; uniform float t,disc,night;
+      fragmentShader: `varying vec3 w; uniform vec3 deep,hor,mid,sun; uniform float t,disc,night,vf;
         float wave(vec2 p){ return sin(p.x*.32+t*.9+sin(p.y*.21))*.5+sin(p.y*.55-t*1.1+sin(p.x*.17)*2.)*.5; }
         void main(){ vec3 e=cameraPosition-w; float L=length(e.xz); vec3 v=e/length(e); float n=wave(w.xz)+.5*wave(w.zx*2.3+7.); float fr=pow(1.-clamp(v.y,0.,1.),4.);
           vec3 c=mix(deep,mix(hor,mid,.35),clamp(fr*.85+n*.035,0.,1.)); float near=1.-smoothstep(60.,260.,L);
           float rip=wave(w.xz*1.7+vec2(3.,t*.4))+.6*wave(w.zx*3.9-5.); float foam=smoothstep(.95,1.5,rip)*smoothstep(.1,.9,n)*(1.-smoothstep(40.,190.,L)); c+=foam*vec3(.2,.27,.3)*(1.-night*.5);
           vec2 q=normalize(-e.xz), sd=normalize(sun.xz); float al=max(dot(q,sd),0.); float st=pow(al,90.)+.35*pow(al,24.); c+=disc*st*(.55+.45*sin(w.z*.9+n*3.+t*1.5))*vec3(1.,.5,.35);
           float ne=night*near*.0+night*pow(max(sin(w.x*.045+n*.25),0.),18.)*.35*(1.-smoothstep(120.,420.,L)); c+=ne*mix(vec3(1.,.1,.6),vec3(0.,.8,1.),step(0.,sin(w.x*.0225)));
-          c=mix(c,hor,smoothstep(260.,760.,L)); gl_FragColor=vec4(c,1.);
+          c=mix(c,hor,smoothstep(vf*.36,vf*1.05,L)); gl_FragColor=vec4(c,1.);
           #include <colorspace_fragment>
         }` })); this.sea.position.set(0, -.9, 100); s.add(this.sea);
     // Funken, Explosionen, Feuerwerk
@@ -80,7 +80,7 @@ export class Atmos {
     if ((this.rainT -= dt) < 0) { this.rainOn = !this.rainOn; this.rainT = this.rainOn ? 50 + Math.random() * 40 : 260 + Math.random() * 240; } this.rain += ((this.rainOn ? 1 : 0) - this.rain) * Math.min(1, dt * .4);
     mix(1, U.top.value); SKY.skyHi.value.copy(U.top.value).lerp(U.mid.value, .5); SKY.skyLo.value.copy(U.hor.value); mix(2, U.mid.value); mix(3, U.hor.value); g.scene.fog.color.copy(U.hor.value).lerp(U.mid.value, .35); W.hor.value.copy(U.hor.value); W.mid.value.copy(U.mid.value); mix(10, W.deep.value); mix(4, this.hemi.color); mix(5, this.hemi.groundColor); this.hemi.intensity = num(6); mix(7, g.sun.color); g.sun.intensity = num(8) * (1 - this.rain * .35);
     const n = this.night = num(9), disc = h > 15.6 && h < 20.6 ? Math.min(1, (h - 15.6) / 1.2, (20.6 - h) / .7) : h > 5 && h < 8 ? 0 : 0, sy = .42 - (h - 15.6) * .098; U.sun.value.set(-.22, sy, 1); W.sun.value.set(-.22, 0, 1); U.disc.value = W.disc.value = disc; U.t.value = W.t.value = this.t; U.night.value = W.night.value = n;
-    this.sky.position.copy(cam); this.sea.position.x = cam.x; this.sea.position.z = cam.z; g.scene.fog.near = 90 - this.rain * 50; g.scene.fog.far = 720 - this.rain * 330;
+    this.sky.position.copy(cam); this.sea.position.x = cam.x; this.sea.position.z = cam.z; const F = this.view ?? 720; W.vf.value = F; g.scene.fog.near = Math.min(90, F * .32) * (1 - this.rain * .55); g.scene.fog.far = F * (1 - this.rain * .45);
     // Unter Wasser: blaugrüner Nebel, kein Himmel, dafür der Meeresgrund
     const under = this.under = g.playing && cam.y < SEA && !isLand(cam.x, cam.z), w = g.world; this.sky.visible = !under; if (under) { g.scene.fog.near = 3; g.scene.fog.far = 46; g.scene.fog.color.setRGB(.03, .34 - this.night * .2, .44 - this.night * .2); g.scene.background = g.scene.fog.color; } else g.scene.background = null; w.reef.visible = under || !!g.swim; w.bed.position.x = cam.x; w.bed.position.z = cam.z; document.body.classList.toggle('under', under);
     this.sunOff = h > 15.5 && h < 20.5 ? [-22, 58, 72] : [45, 85, 40];

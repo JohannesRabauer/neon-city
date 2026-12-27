@@ -83,9 +83,58 @@ const vec3 KB[${NAMES.length}]=${arr('vec3', (k, n) => `vec3(${num(k.v)},${num(k
 const FRAG = `uniform highp sampler2DArray det; uniform vec3 skyHi,skyLo; flat varying vec4 sA; flat varying vec3 sB; varying vec3 sP; varying vec2 sQ; varying vec3 sT; varying vec3 sU;
 float sH(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 `;
+// Sparsame Fassung für Handys: Licht je Ecke statt je Bildpunkt, höchstens ein Texturzugriff, keine Schatten
+const VLITE = `#include <common>
+#include <color_pars_vertex>
+#include <fog_pars_vertex>
+uniform vec3 ambientLightColor;
+#if NUM_HEMI_LIGHTS > 0
+  struct HemisphereLight { vec3 direction; vec3 skyColor; vec3 groundColor; }; uniform HemisphereLight hemisphereLights[NUM_HEMI_LIGHTS];
+#endif
+#if NUM_DIR_LIGHTS > 0
+  struct DirectionalLight { vec3 direction; vec3 color; }; uniform DirectionalLight directionalLights[NUM_DIR_LIGHTS];
+#endif
+uniform vec3 skyHi,skyLo; attribute float kind; flat varying vec4 lK; varying vec2 lQ; varying vec4 lS;
+` + VERT.slice(VERT.indexOf('const vec4 KA')) + `void main(){
+  #include <color_vertex>
+  #include <beginnormal_vertex>
+  #include <defaultnormal_vertex>
+  #include <begin_vertex>
+  #include <project_vertex>
+  #include <fog_vertex>
+  int kc=int(kind+.5), ka=kc/100, kd=kc-ka*100; vec4 A=KA[kd]; vec3 B=KB[kd]; vec3 sn=normal; float sl=ka>0?1.:sqrt(max(.09,1.-sn.y*sn.y)), ao=1.;
+  if(ka==2||(ka==0&&abs(sn.y)>.95)) lQ=position.xz; else { lQ=ka==1||(ka==0&&abs(sn.x)>abs(sn.z))?vec2(position.z,position.y/sl):vec2(position.x,position.y/sl); if(B.y<.5&&A.z>.4) ao=mix(.84,1.,smoothstep(-.1,1.1,position.y)); }
+  vec3 n=normalize(transformedNormal), L=ambientLightColor;
+  #if NUM_HEMI_LIGHTS > 0
+    L+=mix(hemisphereLights[0].groundColor,hemisphereLights[0].skyColor,.5+.5*dot(n,hemisphereLights[0].direction));
+  #endif
+  #if NUM_DIR_LIGHTS > 0
+    L+=max(dot(n,directionalLights[0].direction),0.)*directionalLights[0].color;
+  #endif
+  vColor.rgb*=L*RECIPROCAL_PI*A.w*ao; lK=vec4(A.x,A.y,B.z,B.y); lS=vec4(0.);
+  if(B.y>.5){ vec3 v=normalize(-mvPosition.xyz), r=inverseTransformDirection(reflect(-v,n),viewMatrix); float f=pow(1.-clamp(dot(v,n),0.,1.),3.); lS=vec4(mix(skyLo,skyHi,smoothstep(0.,.55,r.y)),B.y<2.5?.3+.45*f:.07+.4*f); if(B.y>1.5&&B.y<2.5) vColor.rgb*=.45; }
+}`;
+const FLITE = `#include <common>
+#include <color_pars_fragment>
+#include <fog_pars_fragment>
+uniform highp sampler2DArray det; flat varying vec4 lK; varying vec2 lQ; varying vec4 lS;
+void main(){ vec3 c=vColor.rgb;
+  #if LITE == 1
+    vec4 x=texture(det,vec3(lQ*lK.x,lK.z)); float w=(x.a*2.-1.)*lK.y; c*=(1.+(x.r*2.-1.)*lK.y)*vec3(1.+w*.13,1.,1.-w*.15);
+  #endif
+  if(lK.w>.5){ if(lK.w<1.5){ vec2 s=vec2(lQ.x/1.25,floor(lQ.y/4.)); float h=fract(sin(dot(floor(s)+.5,vec2(12.9898,78.233)))*43758.5453); c*=.5+.45*h; c=mix(c,lS.rgb,lS.a); float d=fwidth(s.x); c*=1.-.4*smoothstep(.47-d,.47,abs(fract(s.x)-.5))*(1.-smoothstep(.1,.5,d)); } else c=mix(c,lS.rgb,lS.a); }
+  gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+const MATS = []; let LITE = 0;
+// 0 volle Oberflächen, 1 sparsam mit Textur, 2 sparsam ohne
+export function setLite(n) { if (n === LITE) return; LITE = n; for (const m of MATS) m.needsUpdate = true; }
 export function surface(mat) {
+  MATS.push(mat); mat.customProgramCacheKey = () => `surface${LITE}`;
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
+    if (LITE) { s.vertexShader = VLITE; s.fragmentShader = `#define LITE ${LITE}\n${FLITE}`; return; }
     s.vertexShader = VERT + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       int kc=int(kind+.5), ka=kc/100, kd=kc-ka*100; sA=KA[kd]; sB=KB[kd]; sP=position; vec3 sn=normal; float sl=ka>0?1.:sqrt(max(.09,1.-sn.y*sn.y)); vec3 st,su;
       if(ka==2||(ka==0&&abs(sn.y)>.95)){ sQ=position.xz; st=vec3(1.,0.,0.); su=vec3(0.,0.,1.); sP.y=9.; }

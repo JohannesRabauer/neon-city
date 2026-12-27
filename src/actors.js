@@ -60,7 +60,7 @@ export class Vehicle {
 
 export class Actors {
   constructor(g, mobile) {
-    this.g = g; this.nearT = new Map(); this.cars = []; this.peds = []; this.animals = []; this.cops = []; this.units = []; this.spawnT = 0; this.stars = 0; this.lost = 0; this.known = null; this.bust = 0; this.seen = false;
+    this.g = g; this.sight = 1; this.nearT = new Map(); this.cars = []; this.peds = []; this.animals = []; this.cops = []; this.units = []; this.spawnT = 0; this.stars = 0; this.lost = 0; this.known = null; this.bust = 0; this.seen = false;
     for (const p of g.world.parked) this.park(p);
     for (let i = 0; i < (mobile ? 13 : 20); i++) this.addTraffic(i % 9 === 4 ? 'police' : pick(['city', 'city', 'van', 'sport', 'bike', 'limo']));
     for (let i = 0; i < (mobile ? 24 : 42); i++) this.addPed();
@@ -88,7 +88,7 @@ export class Actors {
     const { pl, car, world } = this.g, px = pl.x, pz = pl.z;
     for (const v of this.cars) {
       if (v !== car && !v.kx && !v.kz && !v.fuse) { if (v.ai?.mode === 'traffic') this.traffic(v, dt); else if (v.ai?.mode === 'flee') this.flee(v, dt); else if (!v.ai) { v.v ? v.drive(world.col, 0, 0, dt, null) : v.y > 0 && v.settle(world.col, dt, null); } }
-      v.crash = Math.max(0, v.crash - dt); v.mesh.visible = v === car || dist(v.x, v.z, px, pz) < 170; v.place(t);
+      v.crash = Math.max(0, v.crash - dt); v.mesh.visible = v === car || dist(v.x, v.z, px, pz) < 170 * this.sight; v.place(t);
     }
     this.collide(); this.near(); this.people(dt); this.beasts(dt, t); this.police(dt);
   }
@@ -135,7 +135,7 @@ export class Actors {
   people(dt) {
     const { car, pl } = this.g;
     for (const p of this.peds) {
-      const near = dist(p.x, p.z, pl.x, pl.z) < 95; p.fig.visible = near;
+      const near = dist(p.x, p.z, pl.x, pl.z) < 95 * this.sight; p.fig.visible = near;
       if (p.down > 0) { p.down -= dt; p.fig.rotation.x = p.down > .5 ? -1.5 : -3 * p.down; p.fig.position.set(p.x, .25, p.z); continue; }
       const stop = p.talk > 0; if (stop) { p.talk -= dt; p.h = Math.atan2(pl.x - p.x, pl.z - p.z); }
       const t = this.corner(p, p.side + (p.dir > 0 ? 1 : 0)), d = dist(p.x, p.z, t.x, t.z), sp = p.scare > 0 ? 5 : p.sp; p.scare = Math.max(0, (p.scare || 0) - dt);
@@ -154,7 +154,7 @@ export class Actors {
   beasts(dt, t) {
     const { pl } = this.g;
     for (const a of this.animals) {
-      const d = dist(a.x, a.z, pl.x, pl.z); a.mesh.visible = d < 80; a.t -= dt;
+      const d = dist(a.x, a.z, pl.x, pl.z); a.mesh.visible = d < 80 * this.sight; a.t -= dt;
       if (a.follow) { a.sp = d > 40 ? (a.x = pl.x - 1, a.z = pl.z, 0) : d > 2.6 ? Math.min(11, 3 + d) : 0; a.tx = pl.x; a.tz = pl.z; }
       else if (a.kind === 'bird' && d < 4 && pl.y < 3) { a.tx = a.x + (a.x - pl.x) * 3; a.tz = a.z + (a.z - pl.z) * 3; a.sp = 7; a.t = 1.6; a.up = 2; }
       else if (a.t < 0) { a.t = rand(1.5, 5); a.sp = Math.random() < .6 ? rand(1, 2.6) : 0; a.tx = a.hx + rand(-a.R, a.R); a.tz = a.hz + rand(-a.R, a.R); }

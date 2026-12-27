@@ -37,10 +37,11 @@ export class Input {
     view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
     view.addEventListener('contextmenu', e => e.preventDefault());
     document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => { act(b.dataset.act); b.blur(); }));
-    // Handy quer: Seltenes steckt hinter ⋯, die Rundentafel klappt auf Antippen auf
+    // Handy: Seltenes steckt hinter ☰, die Rundentafel klappt auf Antippen auf
     const more = document.getElementById('morebtn'), tray = on => { document.body.classList.toggle('more', on); more.setAttribute('aria-expanded', String(on)); };
     more.addEventListener('click', () => { tray(!document.body.classList.contains('more')); more.blur(); });
     addEventListener('pointerdown', e => { if (!e.target.closest?.('#topbtns')) tray(false); if (!e.target.closest?.('#party')) document.getElementById('party').classList.remove('open'); }, true); document.getElementById('tray').addEventListener('click', () => tray(false));
+    const goal = document.getElementById('goal'); let gt = 0; for (const e of [goal, document.getElementById('arrow')]) e.addEventListener('click', e => { if (e.target.id === 'goalx') return; goal.classList.add('open'); goal.classList.remove('quiet'); clearTimeout(gt); gt = setTimeout(() => goal.classList.remove('open'), 6000); });
     document.getElementById('party').addEventListener('click', e => { if (e.target.tagName !== 'BUTTON') e.currentTarget.classList.toggle('open'); });
     // Gehaltene Knöpfe bleiben gedrückt, auch wenn der Daumen etwas verrutscht
     document.querySelectorAll('[data-hold]').forEach(b => {

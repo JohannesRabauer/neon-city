@@ -233,7 +233,7 @@ export class World {
   takeLoot(h, i, now) { const l = this.byId[h]?.loot?.[i]; if (!l || !l.m.visible) return false; l.m.visible = false; this.taken.set(`${h}:${i}`, now + 240); return true; }
   update(px, py, pz, now) {
     const inside = this.inside(px, py, pz);
-    const R = Geo.lod < 1 ? 130 : 330; for (const s of this.small) s.o.visible = Math.hypot(s.x - px, s.z - pz) < R + s.r; for (const k in this.poor) { const q = this.poor[k]; if (q.decor) q.decor.visible = Math.hypot(q.x - px, q.z - pz) < R + 25; } // Kleinkram nur in der Nähe
+    const R = this.near ?? 330; for (const s of this.small) s.o.visible = Math.hypot(s.x - px, s.z - pz) < R + s.r; for (const k in this.poor) { const q = this.poor[k]; if (q.decor) q.decor.visible = Math.hypot(q.x - px, q.z - pz) < R + 25; } // Kleinkram nur in der Nähe
     for (const b of this.buildings) { b.inner.visible = Math.abs(b.x - px) + Math.abs(b.z - pz) < 60; b.shell.visible = b !== inside; if (b.sign) b.sign.material.opacity = b === inside ? 0 : 1; }
     for (const [k, t] of this.taken) if (now > t) { const [h, i] = k.split(':'); this.byId[h].loot[i].m.visible = true; this.taken.delete(k); }
     return inside;

@@ -155,7 +155,7 @@ function headTorso(g, shirt, skin, hat, look = 0) {
     if (st === 2) H.ball(0, 1.95, -.05, .37, .3, .36, hair, 9, 5, .25); // Locken
     if (st === 3) H.rbox(0, 1.95, -.02, .54, .13, .52, hair, .06).ball(0, 2.13, -.16, .14, .14, .14, hair, 7, 4); // Dutt
     if (st === 4) { H.rbox(0, 1.94, .02, .55, .14, .5, hair, .06).tilt(.1, 2.07, .12, .34, .12, .3, hair, .2, -.2); H.rbox(0, 1.72, -.22, .52, .26, .1, hair, .04); } // Tolle
-    if (st === 5) H.rbox(0, 1.5, .17, .4, .13, .16, hair, .05).rbox(0, 1.7, -.14, .53, .22, .25, hair, .06); // Bart, fast kahl
+    if (st === 5) H.rbox(0, 1.5, .17, .4, .13, .16, hair, .05).rbox(0, 1.94, -.02, .55, .15, .53, hair, .07).rbox(0, 1.7, -.2, .54, .32, .15, hair, .06); // kurz mit Bart
     g.as();
     if (top === 1) g.rbox(0, 1.02, 0, .82, .1, .46, 0xffffff, .13).rbox(0, 1.2, 0, .82, .06, .46, 0xffffff, .13); // Streifen
     if (top === 2) { for (const q of [-1, 1]) g.box(q * .27, .74, .215, .24, .76, .03, dark); g.box(0, .76, .222, .3, .72, .01, 0xf4f7ff); } // offene Jacke

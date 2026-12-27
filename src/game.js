@@ -11,6 +11,7 @@ import { animateCoast } from './coast.js';
 import { animateRegions } from './regions.js';
 import { setStation, STATIONS } from './music.js';
 import { Geo, makeFigure, makeVehicle, makePiece, dispose, addHat, makeGun, SEAT } from './models.js';
+import { Quality } from './quality.js';
 import { Input } from './input.js';
 import { Trade } from './trade.js';
 import { Net, cleanCode } from './net.js';
@@ -39,18 +40,18 @@ export class Game {
     this.time = 0; this.playing = false; this.job = null; this.way = null; this.car = null; this.task = null; this.building = null; this.yaw = 0; this.pitch = .32; this.idle = 9; this.tick = 0; this.rentT = 60; this.saveT = 5; this.pedT = 0;
     this.last = raw?.t || 0; this.nitro = 1; this.breath = 1; this.swim = null; this.pings = []; this.follow = null; this.call = null; this.buff = { nitro: 0, power: 0, xp: 0 }; this.lock = false; this.ride = null; this.combo = { drift: 0, idle: 0 }; this.hurtT = 0; this.level = D.levelOf(this.me.xp); this.hp = this.maxHp();
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !SMALL, powerPreference: 'high-performance' }); { const t = performance.now(); loadSurfaces(SMALL, r.capabilities.getMaxAnisotropy()); this.texMs = performance.now() - t; }
-    this.ratio = Math.min(devicePixelRatio, SMALL ? 1.5 : 2); r.setPixelRatio(this.ratio); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     const s = this.scene = new THREE.Scene(); 
     this.camera = new THREE.PerspectiveCamera(62, 1, .3, 1500);
     const sun = this.sun = new THREE.DirectionalLight(0xfff3dc, 1.8); sun.castShadow = true; sun.shadow.mapSize.setScalar(SMALL ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 190 }); sun.shadow.normalBias = .06; sun.shadow.bias = -.0006; s.add(sun, sun.target); this.fx = new Atmos(this, SMALL);
-    Geo.lod = SMALL ? .65 : 1; this.world = new World(s); this.world.apply(this.home0);
+    Geo.lod = SMALL ? .65 : 1; this.world = new World(s); this.world.apply(this.home0); this.gq = new Quality(this, SMALL);
     this.pl = { x: this.me.x, y: 0, z: this.me.z, vy: 0, h: 0, ph: 0, ground: true, sy: 0 }; this.world.col.push(this.pl, .45, .5, 1.9); if (L.onRoad(this.pl.x, this.pl.z)) Object.assign(this.pl, L.START);
     this.fight = new Combat(this); this.wreck = new Wreck(this, SMALL);
     this.actors = new Actors(this, SMALL); this.q = new Quests(this); this.setFigure(); this.setPet(); this.cells();
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 60, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff2f8f, transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false })); this.beam.visible = false; s.add(this.beam);
     this.ui = new UI(this); this.input = new Input($('view'), a => this.act(a)); this.show = new Show(this); this.party = new Party(this); this.net = new Net(this); this.trade = new Trade(this); this.pass = null; this.emote = null;
-    if (this.me.gfx === null) this.me.gfx = SMALL ? 1 : 2; this.fx.setQuality(this.me.gfx); this.input.size(this.me.btn);
-    const fit = () => { r.setSize(innerWidth, innerHeight, false); this.camera.aspect = innerWidth / innerHeight; this.camera.fov = innerWidth < innerHeight ? 74 : 62; this.camera.updateProjectionMatrix(); this.fx.resize(); }; addEventListener('resize', fit); fit();
+    this.input.size(this.me.btn);
+    const fit = () => { r.setSize(innerWidth, innerHeight, false); this.camera.aspect = innerWidth / innerHeight; this.camera.fov = innerWidth < innerHeight ? 74 : 62; this.camera.updateProjectionMatrix(); this.fx.resize(); }; addEventListener('resize', fit); fit(); this.gq.apply(); this.gq.warm();
     addEventListener('pagehide', () => { this.save(); if (this.net.on) { this.gone = true; this.net.quit(); } }); addEventListener('pageshow', e => { if (e.persisted && this.gone) location.reload(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.save(); this.hid = Date.now(); } else this.net.wake(Date.now() - (this.hid || Date.now())); });
     $('name').value = L.NONAME.includes(this.me.name) ? '' : this.me.name; $('play').onclick = () => this.start();
     const go = async (f, b) => { const all = [$('play'), $('hostbtn'), $('joinbtn')]; this.me.name = L.cleanName($('name').value); all.forEach(x => { x.disabled = true; }); $('msg').textContent = tr('Verbinde …'); try { await f(); $('msg').textContent = ''; this.start(); this.ui.phone('mp'); } catch (e) { $('msg').textContent = e.message || tr('Verbindung fehlgeschlagen.'); } all.forEach(x => { x.disabled = false; }); };
@@ -158,7 +159,7 @@ export class Game {
   }
 
   // --- Figur, Tier, Energiezellen ---
-  setFigure() { this.fig?.removeFromParent(); this.fig = makeFigure(this.me.shirt, 0x27304f, 4); addHat(this.fig, this.me.hat); this.gun = makeGun(this.me.weapon); this.fig.userData.arm.add(this.gun); this.gun.rotation.x = Math.PI / 2; this.gun.position.set(0, -.62, .72); this.scene.add(this.fig); }
+  setFigure() { this.fig?.removeFromParent(); this.fig = makeFigure(this.me.shirt, 0x27304f, 89); addHat(this.fig, this.me.hat); this.gun = makeGun(this.me.weapon); this.fig.userData.arm.add(this.gun); this.gun.rotation.x = Math.PI / 2; this.gun.position.set(0, -.62, .72); this.scene.add(this.fig); }
   setPet() { const a = this.actors; if (this.pet) { this.pet.mesh.removeFromParent(); a.animals.splice(a.animals.indexOf(this.pet), 1); this.pet = null; } if (this.me.pet) { this.pet = a.addAnimal(this.me.pet === 'robo' ? 'robo' : this.me.pet, this.pl.x, this.pl.z, 2); this.pet.follow = true; } }
   cells() {
     const r = L.rng(77), geo = new THREE.OctahedronGeometry(.42), mat = new THREE.MeshBasicMaterial({ color: 0x12e6a0 }); this.cellList = [];
@@ -386,10 +387,8 @@ export class Game {
     const inp = this.input.read(); if (!this.input.enabled) Object.assign(inp, { x: 0, y: 0, jump: false, down: false, run: false, fire: false, nitro: false, lx: 0, ly: 0 });
     if (!this.playing) { this.yaw += dt * .08; this.pitch = .5; } else if (!this.begun) { this.begun = true; this.yaw = this.pl.h = 1.35; this.pitch = .2; }
     // Allein pausiert das Spiel bei offenem Menü, im Mehrspieler läuft es weiter.
-    if (this.playing && this.ui.open && !this.net.on) this.ui.hud(); else this.step(dt * this.show.pace(dt), inp); this.show.update(dt); this.ui.mates(); this.fx.render(); this.quality(dt);
-  }
-  quality(dt) { // Auflösung und Schatten bei schwachen Geräten senken
-    if (!this.playing || !document.hasFocus()) return; this.qt = (this.qt || 0) + dt; this.qn = (this.qn || 0) + 1; if (this.qt < 4) return; const fps = this.qn / this.qt; this.fps = fps; this.qt = this.qn = 0; if (fps > 32 || this.low >= 3) return; this.low = (this.low || 0) + 1;
-    if (this.low === 1 && this.fx.composer) { this.fx.setQuality(1); } else if (this.low === 2) { this.fx.setQuality(0); } else { this.ratio = Math.max(.75, this.ratio * .75); this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(innerWidth, innerHeight, false); this.fx.resize(); }
+    if (this.playing && this.ui.open && !this.net.on) this.ui.hud(); else this.step(dt * this.show.pace(dt), inp); this.show.update(dt); this.ui.mates();
+    // Steht das Spiel hinter einem Menü, reicht jedes vierte Bild
+    if (!(this.playing && this.ui.open && !this.net.on) || !((this.idleN = (this.idleN || 0) + 1) % 4)) this.fx.render(); this.gq.update();
   }
 }
