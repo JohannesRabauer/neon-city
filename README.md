@@ -86,7 +86,7 @@ npm run build
 
 Technik: [Three.js](https://threejs.org), PeerJS und Vite. Jeder Push auf `main` wird getestet, gebaut und auf GitHub Pages veröffentlicht.
 
-**Versuch: echte Physik.** Mit `?physics` an der Adresse kippen Hochhäuser, zerbrechen und brennen. Unten im Bild stehen Bildrate und Rechenzeit. Die Physik rechnet [Rapier](https://rapier.rs) (Apache 2.0, [Lizenztext](public/rapier-license.txt)).
+**Echte Physik.** Hochhäuser kippen, zerbrechen, reißen Nachbarn mit und brennen. Liegende Brocken versinken nach einigen Sekunden im Staub. Wird ein Gerät zu langsam, schaltet das Spiel die Physik stufenweise herunter. Mit `?physics` an der Adresse stehen Bildrate und Rechenzeit unten im Bild. Gerechnet wird mit [Rapier](https://rapier.rs) (Apache 2.0, [Lizenztext](public/rapier-license.txt)).
 
 | Datei | Inhalt |
 |---|---|

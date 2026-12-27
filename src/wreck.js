@@ -21,7 +21,7 @@ export class Wreck {
     this.bits = Array.from({ length: this.N }, () => ({ t: 0 })); this.bm = inst(new THREE.BoxGeometry(1, 1, 1).setAttribute('kind', new THREE.BufferAttribute(new Float32Array(24).fill(Object.keys(KINDS).indexOf('rock')), 1)), surface(new THREE.MeshLambertMaterial()), this.N); this.bm.castShadow = !small; this.bi = 0;
     this.puffs = Array.from({ length: this.D }, () => ({ t: 0 })); this.dm = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: .5, depthWrite: false }), this.D); this.di = 0;
     this.scrap = Array.from({ length: this.P }, () => ({ t: 0 })); this.sm = inst(new THREE.OctahedronGeometry(.34), new THREE.MeshBasicMaterial(), this.P); this.si = 0;
-    this.rig = /[?&]physics/.test(location.search) ? new Rigid(this, small) : null; // Versuch
+    this.rig = new Rigid(this, small);
   }
   // --- Kleinteile ---
   bit(x, y, z, s, color, vx, vy, vz, flat = false) { const i = this.bi = (this.bi + 1) % this.N, b = this.bits[i]; Object.assign(b, { x, y, z, w: s * rand(.6, 1.5), h: s * (flat ? .25 : rand(.4, 1)), d: s * rand(.6, 1.4), vx, vy, vz, a: rand(0, 6), b: rand(0, 6), wa: rand(-9, 9), wb: rand(-9, 9), t: rand(14, 24), rest: false }); this.bm.setColorAt(i, this.col.set(color)); this.bm.instanceColor.needsUpdate = true; }
@@ -57,14 +57,15 @@ export class Wreck {
   ragged(S, cells, k) { if (k <= 0) return cells; const out = new Set(cells); for (const c of cells) for (const n of near(S, c)) if (!out.has(n) && Math.random() < k * (n > c ? 1 : .6)) out.add(n); return [...out]; }
   // Kernfunktion. o: dx,dz,sp = Richtung und Wucht, mine = Spieler zahlt, remote = kam übers Netz
   smash(S, cells, o = {}) {
-    const g = this.g, col = g.world.col; if (S.razed || this.locked(S) && !o.remote) return 0; const before = S.lost, out = kill(S, cells, col); if (!out.length) return 0; S.t = g.time; this.live.add(S); if (o.remote) { S.mate = o.from; S.mateT = g.time; if (!(g.time - S.mineT < 25)) S.mine = false; } else { S.mine = !!o.mine; if (S.mine) S.mineT = g.time; } S.legal = this.legal(S); if (S.k.boom) this.fuel.push({ x: S.x, z: S.z, t: rand(.12, .4), mine: !!o.mine }); const sp = Math.min(30, o.sp || 9), near = dist(S.x, S.z, g.pl.x, g.pl.z) < 190;
+    const g = this.g, col = g.world.col; if (S.razed || this.locked(S) && !o.remote) return 0; const before = S.lost, out = kill(S, cells, col); if (!out.length) return 0; S.t = g.time; this.live.add(S); S.far = !!o.remote; if (o.remote) { S.mate = o.from; S.mateT = g.time; if (!(g.time - S.mineT < 25)) S.mine = false; } else { S.mine = !!o.mine; if (S.mine) S.mineT = g.time; } S.legal = this.legal(S); if (S.k.boom) this.fuel.push({ x: S.x, z: S.z, t: rand(.12, .4), mine: !!o.mine, far: !!o.remote }); const sp = Math.min(30, o.sp || 9), near = dist(S.x, S.z, g.pl.x, g.pl.z) < 190;
     if (near) {
       if (!S.grid) { const m = S.mesh ? S.mesh.clone() : copyParts(S, S.h / 2), l = Math.hypot(o.dx || 0, o.dz || 0) || 1, k = clamp(sp * .55, 3, 13); if (S.mesh) { const a = S.mesh.position; this.fly(m, a.x, a.y, a.z, (o.dx || rand(-3, 3)) / l * k, 4 + sp * .22, (o.dz || rand(-3, 3)) / l * k, .4); this.flying.at(-1).keep = true; } else this.fly(m, S.x, S.h / 2, S.z, (o.dx || rand(-3, 3)) / l * k, 3.5 + sp * .25, (o.dz || rand(-3, 3)) / l * k, S.h > 3 ? .7 : .4); if (S.kind !== 'wheel') this.flying.at(-1).frag = this.palette(S, 0); else this.rollWheel(o.dx); this.burst(S.x, Math.min(1.5, S.h / 2), S.z, 5, this.palette(S, 0), sp, o.dx, o.dz, .3); if (S.kind === 'lamp') g.fx.spark(S.x, 1.5, S.z, 26, 0x19f0ff, 9, .6); }
       else { const n = clamp(Math.round((this.small ? 40 : 130) / out.length), 1, this.small ? 4 : 7), cs = S.k.cs, k = Math.max(1, Math.floor(out.length / 90)); for (let i = 0; i < out.length; i += k) { const c = out[i], [x, y, z] = cellPos(S, c); this.burst(x, y, z, n, this.palette(S, c), sp, (o.dx || 0) * .55, (o.dz || 0) * .55, cs * (n > 3 ? .34 : .46)); if (i % 3 < k) this.puff(x, y, z, rand(1, 1.6 + cs)); } g.fx.spark((cellPos(S, out[0]))[0], 1.4, cellPos(S, out[0])[2], 14, 0xffe2a0, 8, .5); }
       this.noise(S.k.str > 7 ? 1 : .5);
     }
+    if (o.remote && o.fire && near) this.rig.fire.view(S, out);
     if (S.grid) S.chk = Math.min(S.chk > 0 ? S.chk : 9, .22);
-    if (!o.remote) { g.net.event({ k: 'smash', s: S.id, c: pack(out) }); this.account(S, (S.lost - before) * S.v, out[0]); if (S.razed) this.razed(S); } return out.length;
+    if (!o.remote) { g.net.event({ k: 'smash', s: S.id, c: pack(out), ...(o.fire && { f: 1 }) }); this.account(S, (S.lost - before) * S.v, out[0]); if (S.razed) this.razed(S); } return out.length;
   }
   thud(v) { const t = this.g.time; if (v < .05 || t - (this.tt || -9) < .09) return; this.tt = t; sfx.thud(v); }
   noise(v) { const t = this.g.time; if (t - (this.nt || -9) < .07) return; this.nt = t; sfx.smash(v); }
@@ -80,7 +81,7 @@ export class Wreck {
   // Rechnung bei Verhaftung: 30 % des Schadens, minus Versicherung, höchstens die Hälfte des Geldes
   settle() { const n = Math.min(Math.round(this.g.me.money * .5), this.cover(this.heat * .3)); this.heat = 0; return n; }
   // Treibstofftanks fliegen kurz nach dem Treffer in die Luft und reißen Nachbarn mit
-  tanks(dt) { for (const q of [...this.fuel]) if ((q.t -= dt) <= 0) { this.fuel.splice(this.fuel.indexOf(q), 1); for (let i = 0; i < 5; i++) this.puff(q.x + rand(-2, 2), 2 + i, q.z + rand(-2, 2), 3.4, 0x4a4456); this.g.fight.explode(q.x, 1.6, q.z, 8, 70, q.mine); this.g.show.ring(q.x, 0, q.z, 0xff7a1f, 14, .8); } }
+  tanks(dt) { for (const q of [...this.fuel]) if ((q.t -= dt) <= 0) { this.fuel.splice(this.fuel.indexOf(q), 1); for (let i = 0; i < 5; i++) this.puff(q.x + rand(-2, 2), 2 + i, q.z + rand(-2, 2), 3.4, 0x4a4456); this.mute = q.far; this.g.fight.explode(q.x, 1.6, q.z, 8, 70, q.mine); this.mute = false; this.g.show.ring(q.x, 0, q.z, 0xff7a1f, 14, .8); } }
   // --- Einsturz ---
   part(S, cells) { // Teilnetz als fallendes Stück
     const inv = new Uint8Array(S.n).fill(1); for (const c of cells) inv[c] = 0; const o = new THREE.Group(), y0 = Math.min(...cells.map(c => cellPos(S, c)[1])) - 2; let cx = 0, cz = 0; for (const c of cells) { const p = cellPos(S, c); cx += p[0] / cells.length; cz += p[2] / cells.length; }
@@ -94,7 +95,7 @@ export class Wreck {
     if (show) for (const q of clumps(S, cells, size)) { if (q.length < 3 || parts.length > (this.small ? 16 : 44)) { for (const c of q.slice(0, 6)) { const [x, y, z] = cellPos(S, c); this.bit(x, y, z, S.k.cs * .6, pick(this.palette(S, c)), dx * 3 + rand(-1, 1), rand(-1, 1), dz * 3 + rand(-1, 1)); } continue; } parts.push([q, this.part(S, q)]); }
     kill(S, cells, g.world.col); S.t = g.time; if (big) this.parting(S, cells.length);
     for (const [q, p] of parts) { const l = Math.floor(q[0] / A) - low, ox = p.x - S.x, oz = p.z - S.z, R = Math.hypot(ox, oz) || 1, up = Math.max(...q.map(c => cellPos(S, c)[1])) - p.y0; g.scene.add(p.o); this.fallers.push({ ...p, S, pal: this.palette(S, q[0]), n: q.length, v: 0, y: 0, top: up, big, wait: big ? l * .012 + rand(0, .12) : 0, vx: dx * (big ? 1.2 + l * .16 : .6) + ox / R * rand(0, big ? 1.6 : .5), vz: dz * (big ? 1.2 + l * .16 : .6) + oz / R * rand(0, big ? 1.6 : .5), wx: (dz || rand(-.4, .4)) * rand(.1, big ? .5 : 1.2), wz: -(dx || rand(-.4, .4)) * rand(.1, big ? .5 : 1.2), r: Math.cbrt(q.length) * S.k.cs * .6 }); }
-    if (big && S.h > 14 && (dx || dz) && !(S.depth > 1)) this.domino = { S, t: 1.1 + Math.sqrt(S.h) * .12, x: S.x + dx * (S.w / 2 + 5), z: S.z + dz * (S.d / 2 + 5), mine: S.mine };
+    if (big && S.h > 14 && (dx || dz) && !S.far && !(S.depth > 1)) this.domino = { S, t: 1.1 + Math.sqrt(S.h) * .12, x: S.x + dx * (S.w / 2 + 5), z: S.z + dz * (S.d / 2 + 5), mine: S.mine };
     this.account(S, (S.lost - before) * S.v, cells[0], [S.x, 2, S.z]);
   }
   // Zellen verschwinden (sie leben als Körper weiter), Schaden wird gezählt
@@ -118,7 +119,7 @@ export class Wreck {
   // --- Explosion ---
   blast(x, y, z, r, mine, depth = 0) {
     const g = this.g, col = g.world.col, hit = new Set(), inR = b => Math.hypot(clamp(x, b.x0, b.x1) - x, clamp(y, b.y0, b.y1) - y, clamp(z, b.z0, b.z1) - z) < r; for (const c of col.query(x - r, z - r, x + r, z + r)) if (c.S && !hit.has(c.S) && inR(c)) hit.add(c.S);
-    for (const S of hit) { if (this.locked(S)) continue; let cells = [0]; if (S.grid) { open(S, col); cells = [...new Set(S.bits.filter(b => Math.hypot(clamp(x, b.x0, b.x1) - x, clamp(y, b.y0, b.y1) - y, clamp(z, b.z0, b.z1) - z) < r * rand(.72, 1.08)).map(b => b.cell))]; } if (cells.length) { S.depth = depth; this.smash(S, cells, { dx: (S.x - x) * .8, dz: (S.z - z) * .8, sp: 14, mine }); if (this.rig && r > 2 && Math.random() < .7) this.rig.fire.start(S, x, y, z, this.small ? 2 : 4); } }
+    if (!this.mute) for (const S of hit) { if (this.locked(S)) continue; /* Fernes meldet der Verursacher selbst */ let cells = [0]; if (S.grid) { open(S, col); cells = [...new Set(S.bits.filter(b => Math.hypot(clamp(x, b.x0, b.x1) - x, clamp(y, b.y0, b.y1) - y, clamp(z, b.z0, b.z1) - z) < r * rand(.72, 1.08)).map(b => b.cell))]; } if (cells.length) { S.depth = depth; this.smash(S, cells, { dx: (S.x - x) * .8, dz: (S.z - z) * .8, sp: 14, mine }); if (this.rig && r > 2 && Math.random() < .7) this.rig.fire.start(S, x, y, z, this.small ? 2 : 4); } }
     if (this.rig?.ready) this.rig.blast(x, y, z, r);
     for (const v of [...g.actors.cars]) { const d = Math.hypot(v.x - x, v.y - y, v.z - z); if (d < r + 2 && v !== g.q.prey) { if (v === g.car) { g.hurtCar(26 * (1 - d / (r + 3))); } else this.hitCar(v, 85 * (1 - d / (r + 3.5)), mine, (v.x - x) / (d || 1) * 12, (v.z - z) / (d || 1) * 12, 5); } }
     for (const b of this.bits) if (b.t > 0) { const d = Math.hypot(b.x - x, b.z - z); if (d < r + 2) { b.rest = false; b.vx += (b.x - x) / (d || 1) * 9; b.vz += (b.z - z) / (d || 1) * 9; b.vy = rand(5, 11); } }
@@ -143,7 +144,7 @@ export class Wreck {
   repair(S) { const g = this.g, own = this.legal(S), c = this.cost(S); if (!g.pay(c)) return; this.mend(S); g.net.event({ k: 'mend', s: S.id }); sfx.build(); if (!own) g.rep(2); g.ui.toast(own ? tr('Alles steht wieder.') : tr('Wieder aufgebaut. Die Nachbarn danken dir. Ruf +2'), 'good'); g.save(); }
   broken(b) { return b?.S?.lost > .4; }
   reset() { if (this.rig?.ready) this.rig.clear(); for (const S of [...this.live]) this.mend(S, true); for (const f of this.fallers) dispose(f.o); this.fallers = []; for (const f of [...this.flying]) this.unfly(f); }
-  state() { const o = {}; for (const S of this.live) if (S.open) o[S.id] = S.razed ? [-1] : pack([...S.dead.keys()].filter(c => S.dead[c])); return o; }
+  state() { const o = {}; for (const S of this.live) if (S.open) o[S.id] = S.razed ? [-1] : pack([...S.dead.keys()].filter(c => S.dead[c] || S.tip && S.cells.has(c) && c >= (S.tl < 5 ? 0 : S.tl) * S.grid.nx * S.grid.nz)); return o; }
   load(o) { for (const [id, c] of Object.entries(o)) { const S = this.thing(id); if (S) { open(S, this.g.world.col); kill(S, c === 'all' ? rest(S) : c, this.g.world.col); S.t = this.g.time; this.live.add(S); if (S.razed) { this.palette(S, 0); this.rubble(S); } } } }
   thing(id) { const t = this.g.world.things; return t.get(id) || t.get(Number(id)); }
   // Schüsse schlagen kleine Stücke heraus. Starke Waffen brechen fast immer etwas ab.

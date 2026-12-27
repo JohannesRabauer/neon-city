@@ -196,7 +196,7 @@ export function cleanEvent(e) {
     case 'own': return house(e.h) && (e.pid === null || id(e.pid)) ? { k: 'own', h: e.h, pid: e.pid, name: cleanName(e.name) } : null;
     case 'level': return block(e.b) && int(e.l, 1, 3) ? { k: 'level', b: e.b, l: e.l } : null;
     case 'loot': return house(e.h) && int(e.i, 0, 4) ? { k: 'loot', h: e.h, i: e.i } : null;
-    case 'smash': { const c = Array.isArray(e.c) ? e.c.slice(0, 8000).filter(i => int(i, 0, MAXC)) : []; return thing(e.s) && cleanCells(c).length ? { k: 'smash', s: e.s, c } : null; }
+    case 'smash': { const c = Array.isArray(e.c) ? e.c.slice(0, 8000).filter(i => int(i, 0, MAXC)) : []; return thing(e.s) && cleanCells(c).length ? { k: 'smash', s: e.s, c, ...(e.f === 1 && { f: 1 }) } : null; }
     case 'mend': return thing(e.s) ? { k: 'mend', s: e.s } : null;
     case 'chat': { const text = String(e.text ?? '').slice(0, 120).trim(); return text ? { k: 'chat', name: cleanName(e.name), text } : null; }
     case 'deal': return cleanDeal(e);

@@ -123,7 +123,7 @@ export class Game {
     if (e.k === 'own') { const b = w.byId[e.h]; if (!b || b.kind === 'shop') return; if (w.owners[e.h]?.pid === this.pid && e.pid && e.pid !== this.pid && from !== this.pid) { this.me.money += b.price; this.ui.toast(tr`${e.name} war schneller. Geld zurück.`, 'bad'); } if (e.pid === this.pid && from && from !== this.pid && w.owners[e.h]?.pid === from) { sfx.cash(); this.show.moment({ kind: 'win', icon: '🎁', title: b.kind === 'villa' ? tr('DEINE VILLA!') : tr('DEIN HAUS!'), sub: tr`Von ${this.net.nameOf(from)}`, lines: [[tr('Miete pro Minute'), this.houseRent(b)], [L.districtName(b.x, b.z), tr('Geschenk')]] }); } w.setOwner(e.h, e.pid ? { pid: e.pid, name: e.name } : null); }
     if (e.k === 'level') w.setLevel(e.b, e.l);
     if (e.k === 'loot') w.takeLoot(e.h, e.i, this.time);
-    if (e.k === 'smash') { const S = this.wreck.thing(e.s); if (S) this.wreck.smash(S, L.cleanCells(e.c), { remote: true, from }); }
+    if (e.k === 'smash') { const S = this.wreck.thing(e.s); if (S) this.wreck.smash(S, L.cleanCells(e.c), { remote: true, from, fire: e.f === 1 }); }
     if (e.k === 'sos') this.party.sos(e, from); if (e.k === 'free' && e.to === this.pid && from !== this.pid) this.show.free(e.name);
     if (e.k === 'mend') { const S = this.wreck.thing(e.s); if (S) this.wreck.mend(S); }
     if (e.k === 'look') { const p = this.net.players.get(from); if (p) p.look = e.l; }
