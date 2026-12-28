@@ -184,6 +184,7 @@ function headTorso(g, shirt, skin, hat, look = 0) {
 const SHOE = [0xf4f6ff, 0x3a2a20, 0xff5c7a, 0x15152a, 0x37c8ff, 0xffd84d];
 // Bewegliche Figur mit Armen und Beinen.
 const HATGEO = {
+  hard: g => { g.as('none').ball(0, 1.96, -.03, .44, .3, .46, 0xffd21f, 12, 7, 0, true).cyl(0, 1.95, .05, .5, .5, .05, 0xffd21f, 14).box(0, 2.22, -.03, .1, .06, .5, 0xffffff).as(); },
   cap: (g, e) => g.box(0, 2.02, 0, .58, .2, .56, 0xff2f8f).box(0, 2.02, .4, .5, .06, .34, 0xff2f8f), shades: (g, e) => { g.box(0, 1.74, .27, .56, .16, .06, 0x15152a); e.box(0, 1.76, .31, .5, .07, .02, 0x19f0ff); },
   mohawk: (g, e) => { for (let i = 0; i < 5; i++) e.box(0, 2.05, -.26 + i * .13, .1, .3 + (i % 2) * .1, .11, 0xff3df2); }, helmet: (g, e) => { g.box(0, 1.98, -.03, .66, .26, .66, 0xffffff).box(0, 1.5, -.3, .66, .5, .12, 0xffffff); e.box(0, 1.68, .3, .56, .24, .04, 0xffc45c); },
   horns: (g, e) => { for (const s of [-1, 1]) e.box(s * .24, 2.1, 0, .12, .2, .12, 0xff2050).box(s * .3, 2.28, 0, .08, .2, .08, 0xff2050); }, halo: (g, e) => e.box(0, 2.42, .28, .6, .06, .08, 0xffe98a).box(0, 2.42, -.28, .6, .06, .08, 0xffe98a).box(.28, 2.42, 0, .08, .06, .6, 0xffe98a).box(-.28, 2.42, 0, .08, .06, .6, 0xffe98a),

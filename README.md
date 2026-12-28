@@ -16,6 +16,7 @@ Freies 3D-Open-World-Spiel im Jahr 4000. Läuft direkt im Browser, am PC und am 
 - **18 Rennstrecken** in je drei Ligen: Auto, Boot, Skyglider und zu Fuß
 - **9 Jobs** mit je zehn Rängen: Pakete, Taxi, Eilkurier, Crash-Rausch, Abrissfirma, Notarzt, Feuerwehr, Kopfgeld, Personenschutz
 - **9 Reviere** von Banden befreien, endlose Arena-Wellen und zufällige Ereignisse in der Stadt
+- **Eigene Läden:** Baumeister Bernd am Ocean Drive baut für Geld Autoladen, Werkstatt oder Kunsthandel. Die Ware besorgst du selbst, etwa Autos von der Straße. Fünf Ausbaustufen, jede teurer und mit mehr Platz
 - **10 Firmen** kaufen und ausbauen, dazu Häuser und Villen mit Mieteinnahmen
 - **50 Stufen, 8 Skills, 6 Waffen**, 12 kaufbare Fahrzeuge mit Nitro und Driften
 - **Minispiele:** Tanzen, Angeln, Hacken und drei Spielautomaten
@@ -100,6 +101,7 @@ Technik: [Three.js](https://threejs.org), PeerJS und Vite. Jeder Push auf `main`
 | `src/wreck.js` | Rammen, Trümmer, Explosionen, Schaden und Kosten |
 | `src/minigames.js`, `src/music.js` | Minispiele und Radio |
 | `src/actors.js` | Fahrzeuge, Passanten, Tiere, Polizei |
+| `src/lots.js`, `src/stores.js` | Eigene Läden: Regeln und Gebäude in der Stadt |
 | `src/game.js` | Spielablauf, Interaktion, Bauen |
 | `src/net.js`, `src/wire.js` | Verbindungen, Umzug des Raums, kompakte Datenpakete |
 | `src/coop.js` | Die zehn Team-Aufgaben |

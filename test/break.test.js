@@ -10,7 +10,7 @@ const w = new World(new THREE.Scene()), all = [...w.things.values()], first = k 
 const solids = () => { const s = new Set(); for (const a of w.col.cells.values()) for (const c of a) s.add(c); return s; };
 
 test('alle Dinge haben Werte, Kollision und eindeutige Kennungen', () => {
-  assert.ok(all.length > 500); for (const k in D.MATTER) if (k !== 'piece' && !['tree', 'play'].includes(k)) assert.ok(first(k), k);
+  assert.ok(all.length > 500); for (const k in D.MATTER) if (!['piece', 'lot', 'tree', 'play'].includes(k)) assert.ok(first(k), k);
   for (const S of all) { assert.ok(S.v > 0 && S.k.str > 0, S.kind); assert.ok(S.solids.length, `${S.kind} ohne Kollision`); assert.ok(S.parts.length, `${S.kind} ohne Modell`); }
 });
 test('Aufbrechen erhält Kollision, Wiederaufbau stellt alles her', () => {

@@ -1,0 +1,30 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { LOTS, LOT, STORES, MAX_STORE, newLot, advance, storeCost, room, saleTime, payFor, cleanLots, cleanView, packLots, buildTime } from '../src/lots.js';
+import { VEHICLES, LOOT, cleanPlayer, cleanEvent, isLand, onRoad } from '../src/logic.js';
+import * as THREE from 'three';
+import { World, canBuildAt } from '../src/world.js';
+globalThis.localStorage ??= { getItem: () => null, setItem() {} }; const { Stores } = await import('../src/stores.js');
+import { open, support, mend } from '../src/break.js';
+const V = { price: t => VEHICLES[t].price, loot: i => LOOT[i].value }, car = (type, o) => ({ type, color: 8, turbo: false, ram: 0, hp: 100, ...o }), shop = (t, l, s, o) => ({ ...newLot(t), l, b: 0, s, ...o });
+test('Bauplätze liegen auf Land, neben der Straße und überschneiden sich nicht', () => { for (const x of LOTS) for (const a of [-1, 1]) for (const z of [LOT.front, LOT.back]) { assert.ok(isLand(x + a * LOT.w / 2, z)); assert.ok(!onRoad(x + a * LOT.w / 2, z)); } for (let i = 1; i < LOTS.length; i++) assert.ok(LOTS[i] - LOTS[i - 1] > LOT.w); assert.equal(canBuildAt('block', LOTS[2], 153, 0), false); assert.equal(canBuildAt('block', LOTS[2], 160, 0), true); });
+test('Jeder Ausbau kostet mehr und bringt mehr Platz', () => { for (const t in STORES) for (let l = 1; l < MAX_STORE; l++) { assert.ok(storeCost(t, l) > storeCost(t, l - 1)); assert.ok(STORES[t].cap[l] > STORES[t].cap[l - 1]); } });
+test('Der Bau dauert, erst danach wird verkauft', () => { const q = newLot('cars'); assert.equal(advance(q, 5, V).done, false); assert.equal(q.l, 0); assert.equal(advance(q, buildTime(0), V).done, true); assert.equal(q.l, 1); assert.equal(room(q), 2); });
+test('Ohne Ware kein Verkauf, mit Ware einer nach dem anderen', () => { const e = shop('cars', 1, []); assert.deepEqual(advance(e, 9999, V).sales, []); const q = shop('cars', 1, [car('city'), car('sport')]), t = saleTime(q, V); assert.equal(advance(q, t - 1, V).sales.length, 0); const r = advance(q, 2, V).sales; assert.equal(r.length, 1); assert.equal(r[0][0].type, 'city'); assert.equal(r[0][1], Math.round(900 * .8 * 1.15)); assert.equal(q.s.length, 1); assert.equal(advance(q, 9999, V).sales.length, 1); assert.equal(q.s.length, 0); });
+test('Zeit in kleinen oder großen Schritten ergibt dasselbe', () => { const mk = () => shop('art', 3, [0, 1, 2, 3, 4, 0, 1]), a = mk(), b = mk(); let n = 0; for (let i = 0; i < 1000; i++) n += advance(a, .1, V).sales.length; assert.equal(n, advance(b, 100, V).sales.length); });
+test('Geklaut und kaputt bringt weniger, teurer verkaufen dauert länger', () => { const q = shop('cars', 1, [car('sport')]), p = o => payFor(q, car('sport', o), V); assert.ok(p({ hot: true }) < p() * .6); assert.ok(p({ hot: true }) > 6000 * .3); assert.ok(p({ hp: 0 }) < p()); const slow = saleTime({ ...q, p: 2 }, V), fast = saleTime({ ...q, p: 0 }, V); assert.ok(slow > saleTime(q, V) && fast < saleTime(q, V)); assert.ok(saleTime({ ...q, l: 5 }, V) < saleTime(q, V)); });
+test('Werkstatt verbraucht genau den eingefüllten Schrott', () => { const q = shop('garage', 1, 70), r = advance(q, 9999, V).sales; assert.deepEqual(r.map(x => x[0]), [30, 30, 10]); assert.equal(q.s, 0); });
+test('Spielstand: gültige Läden bleiben, Unsinn fliegt raus', () => {
+  const lots = { 0: shop('cars', 2, [car('city', { hot: true }), { type: 'x' }, car('van')]), 1: shop('garage', 1, 150), 2: { t: 'constructor', l: 1, s: [] }, 9: shop('art', 1, []), 3: shop('art', 1, [0, 1, 2, 3, 4, 0, 1, 77]), 4: { t: 'cars', l: 99, s: [] } }, p = cleanPlayer({ lots });
+  assert.deepEqual(Object.keys(p.lots), ['0', '1', '3']); assert.equal(p.lots[0].s.length, 2); assert.equal(p.lots[0].s[0].hot, true); assert.equal('hot' in p.lots[0].s[1], false); assert.equal(p.lots[1].s, 150); assert.equal(p.lots[3].s.length, 6); assert.deepEqual(cleanPlayer(JSON.parse(JSON.stringify(p))).lots, p.lots); assert.deepEqual(cleanPlayer({}).lots, {}); assert.deepEqual(cleanLots('x'), {});
+});
+test('Mitspieler sehen Läden, manipulierte Daten nicht', () => { const v = packLots({ 0: shop('cars', 2, [car('city')]), 3: shop('garage', 1, 200) }), e = cleanEvent({ k: 'lots', l: v }); assert.deepEqual(e, { k: 'lots', l: v }); assert.equal(cleanEvent({ k: 'lots', l: 5 }), null); assert.deepEqual(cleanEvent({ k: 'lots', l: [[0, 'cars', 9, 0, []], [99, 'cars', 1, 0, []], [1, 'cars', 1, 0, [['nix', 1], ['city', -4]]]] }).l, [[1, 'cars', 1, 0, []]]); assert.equal(cleanView(null), null); });
+test('Jeder Laden steht in jeder Stufe sicher und verschwindet ohne Reste', () => {
+  const world = new World(new THREE.Scene()), me = { lots: {} }, live = new Set(), g = { scene: world.scene, world, me, pid: 'p-ich-1234567890', time: 0, wreck: { live, mend: S => mend(S, world.col) } }, all = () => new Set(world.col.query(-300, 138, 300, 160)), before = all(), n = world.things.size, st = new Stores(g);
+  const stock = { cars: Array.from({ length: 12 }, () => car('van')), art: Array.from({ length: 45 }, (_, i) => i % 5), garage: 5000 };
+  for (const t in STORES) for (let l = 1; l <= MAX_STORE; l++) {
+    me.lots = { 2: shop(t, l, t === 'garage' ? 100 : stock[t].slice(0, STORES[t].cap[l - 1])) }; st.draw(); const S = st.sites[2].S; assert.ok(world.things.get(S.id) === S && S.solids.length && S.parts.length); assert.ok(/^p[\w-]{1,24}$/.test(S.id), S.id);
+    assert.equal(world.col.ray(5, 1.2, 139, 5.1, 1.2, 146.5), 1, 'Der Hof ist frei'); open(S, world.col); const r = support(S); assert.equal(r.crash, null, t + l); assert.equal(r.fall.length, 0, t + l);
+  }
+  st.view('p-freund', [[2, 'art', 1, 0, []], [3, 'cars', 2, 1, [['city', 8]]]]); assert.equal(st.at(2).pid, g.pid); assert.equal(st.at(3).pid, 'p-freund'); assert.ok(st.sites[3].S && st.sites[3].scaf); me.lots = {}; st.draw(); assert.equal(st.at(2).pid, 'p-freund'); st.gone('p-freund');
+  assert.equal(world.things.size, n); assert.deepEqual(all(), before); assert.ok(st.sites.every(s => !s.grp && !s.wares && !s.scaf && s.empty.visible));
+});

@@ -1,6 +1,7 @@
 import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { COLS, ROWS, P, ROAD, BLOCK, blockX, blockZ, roadX, roadZ, rng, PIECES, housePrice, baseHeight, isLand } from './logic.js';
+import { LOTS, LOT } from './lots.js';
 import { buildCoast } from './coast.js';
 import { buildRegions } from './regions.js';
 import { makeThing, mend, kill } from './break.js';
@@ -250,5 +251,6 @@ export const canBuildAt = (t, x, z, r) => {
   const p = PIECES[t], w = (r % 2 ? p.d : p.w) / 2, d = (r % 2 ? p.w : p.d) / 2;
   for (let i = 0; i <= COLS; i++) if (Math.abs(x - roadX(i)) < ROAD / 2 + w && Math.abs(z) < 131 + d) return false;
   for (let j = 0; j <= ROWS; j++) if (Math.abs(z - roadZ(j)) < ROAD / 2 + d && Math.abs(x) < 231 + w) return false;
+  if (z - d < LOT.back + 1 && z + d > LOT.front && LOTS.some(q => Math.abs(x - q) < LOT.w / 2 + w)) return false; // Bauplätze für Läden
   const inn = (a, b) => isLand(a, b) && (z < 186 || z > 286); if (z > 128 && z < 152) return false; return inn(x - w, z - d) && inn(x + w, z + d) && inn(x - w, z + d) && inn(x + w, z - d) && Math.hypot(x - 40, z - 340) > 24 && Math.hypot(x + 25, z - 380) > 24;
 };

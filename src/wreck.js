@@ -36,7 +36,7 @@ export class Wreck {
   unfly(f) { this.flying.splice(this.flying.indexOf(f), 1); f.keep ? f.o.removeFromParent() : dispose(f.o); }
 
   // --- Schaden an Dingen ---
-  legal(S) { const g = this.g, s = g.q.a?.s; return !!(S?.k.evil || s?.rush || s?.demo?.includes(S?.id) || (S?.b && g.world.owners[S.b.id]?.pid === g.pid) || (S?.biz && g.me.biz[S.biz]) || S?.p?.o === g.pid); }
+  legal(S) { const g = this.g, s = g.q.a?.s; return !!(S?.k.evil || s?.rush || s?.demo?.includes(S?.id) || (S?.b && g.world.owners[S.b.id]?.pid === g.pid) || (S?.biz && g.me.biz[S.biz]) || S?.p?.o === g.pid || S?.lot === g.pid); }
   locked(S) { return S.k.lock && (this.g.me.miss[S.k.lock] || 0) < 4; }
   power(v) { return Math.sqrt(v.spec.mass || 1) * (1 + (v.ram || 0) * .22); }
   // Vor der normalen Kollision: bricht durch, was der Wucht nicht standhält.

@@ -1,6 +1,7 @@
 // Reine Spielregeln und Stadtplan - ohne Grafik, damit alles testbar bleibt.
 import { tr, lang } from './i18n.js';
 import * as D from './data.js';
+import { cleanLots, cleanView } from './lots.js';
 import { cleanLook, cleanWear, dressed, packLook } from './looks.js';
 export const P = 50, ROAD = 12, BLOCK = 38, COLS = 9, ROWS = 5;
 export const WORLD = { x0: -660, x1: 660, z0: -560, z1: 690 }, START = { x: 0, z: 136 }, MAX_PLAYERS = 20, MAX_BUILDS = 500;
@@ -156,7 +157,7 @@ export const newWorldState = () => ({ builds: [], owners: {}, levels: {} });
 export const newPlayer = () => ({
   pid: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), name: 'Spieler', money: 250, rep: 0,
   bag: [], items: {}, cars: [], esc: [], done: [], pet: null, shirt: 0x00b8d9, look: null, wear: [], x: START.x, z: START.z,
-  btn: 1, xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, chips: [], fish: {}, hi: {}, goals: [], seen: [], scrap: 0, ins: 0, tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, perf: 0, res: 0, auto: null, full: 0, daily: '',
+  btn: 1, xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, lots: {}, chips: [], fish: {}, hi: {}, goals: [], seen: [], scrap: 0, ins: 0, tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, perf: 0, res: 0, auto: null, full: 0, daily: '',
 });
 
 // --- Prüfung von Netzwerkdaten: nur gültige, begrenzte Werte kommen ins Spiel. ---
@@ -197,6 +198,7 @@ export function cleanEvent(e) {
     case 'level': return block(e.b) && int(e.l, 1, 3) ? { k: 'level', b: e.b, l: e.l } : null;
     case 'loot': return house(e.h) && int(e.i, 0, 4) ? { k: 'loot', h: e.h, i: e.i } : null;
     case 'smash': { const c = Array.isArray(e.c) ? e.c.slice(0, 8000).filter(i => int(i, 0, MAXC)) : []; return thing(e.s) && cleanCells(c).length ? { k: 'smash', s: e.s, c, ...(e.f === 1 && { f: 1 }) } : null; }
+    case 'lots': { const l = cleanView(e.l, okCar); return l && { k: 'lots', l }; }
     case 'mend': return thing(e.s) ? { k: 'mend', s: e.s } : null;
     case 'chat': { const text = String(e.text ?? '').slice(0, 120).trim(); return text ? { k: 'chat', name: cleanName(e.name), text } : null; }
     case 'deal': return cleanDeal(e);
@@ -252,6 +254,7 @@ export function cleanPlayer(p) {
   if (Array.isArray(p.bag)) d.bag = p.bag.filter(i => int(i, 0, 4)).slice(0, 25);
   for (const k of Object.keys(ITEMS)) if (int(p.items?.[k], 1, 99)) d.items[k] = p.items[k];
   if (Array.isArray(p.cars)) d.cars = p.cars.filter(okCar).slice(0, MAX_CARS).map(cleanCar);
+  d.lots = cleanLots(p.lots, c => okCar(c) && !VEHICLES[c.type].boat && VEHICLES[c.type].price > 0 && cleanCar(c));
   if (Array.isArray(p.esc)) d.esc = p.esc.map(x => x && id(x.id) && id(x.to) && { id: x.id, to: x.to, give: cleanGoods(x.give) }).filter(x => x && x.give).slice(0, 50); if (Array.isArray(p.done)) d.done = p.done.filter(id).slice(-40);
   if (['dog', 'cat', 'robo'].includes(p.pet)) d.pet = p.pet;
   if (int(p.shirt, 0, 0xffffff)) d.shirt = p.shirt;
