@@ -1,5 +1,5 @@
 // Tastatur, Maus und Touch liefern denselben Zustand.
-const KEYS = { KeyE: 'use', KeyF: 'car', KeyB: 'build', KeyR: 'rotate', KeyC: 'color', KeyX: 'remove', KeyP: 'phone', Tab: 'phone', KeyM: 'map', KeyQ: 'emp', KeyH: 'horn', KeyV: 'weapon', KeyN: 'radio', KeyJ: 'menu', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit5: 'w5', Digit6: 'w6', Digit7: 'e1', Digit8: 'e2', Digit9: 'e3', Digit0: 'e4', KeyT: 'joinparty', KeyK: 'ping', Escape: 'close', Enter: 'chat' };
+const KEYS = { KeyE: 'use', KeyF: 'car', KeyB: 'build', KeyR: 'rotate', KeyC: 'color', KeyX: 'remove', KeyP: 'phone', Tab: 'phone', KeyM: 'map', KeyQ: 'emp', KeyH: 'horn', KeyV: 'weapon', KeyN: 'radio', KeyJ: 'menu', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit5: 'w5', Digit6: 'w6', Digit7: 'e1', Digit8: 'e2', Digit9: 'e3', Digit0: 'e4', KeyT: 'joinparty', KeyK: 'ping', KeyL: 'seek', KeyU: 'hop', Escape: 'close', Enter: 'chat' };
 export class Input {
   constructor(view, act) {
     this.keys = new Set(); this.hold = {}; this.lx = 0; this.ly = 0; this.sx = 0; this.sy = 0; this.enabled = false; this.pointers = new Map(); this.act = act;

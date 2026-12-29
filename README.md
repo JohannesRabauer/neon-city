@@ -48,7 +48,7 @@ Ruckelt es, hilft unter Handy → Hilfe → Grafik eine niedrigere Stufe.
 
 Ein Spieler eröffnet einen Raum und verschickt den Link (oder den fünfstelligen Code). Bis zu 20 Spieler passen in eine Stadt.
 
-**Sich finden:** Jeder Freund hat eine eigene Farbe, einen Namen, der durch Wände zu sehen ist, und einen Punkt am Rand der Minikarte. Mit „Alle zu mir rufen“ springen alle per Tastendruck zusammen. Die große Karte lässt sich zoomen.
+**Sich finden:** Jeder Freund hat eine eigene Farbe, einen Namen, der durch Wände zu sehen ist, und einen Punkt am Rand der Minikarte. 🧭 (Taste L) legt eine Leuchtspur über Straßen und Brücken bis zum Freund, nochmal drücken wählt den nächsten. Wer nicht im Bild ist, steht links oder rechts am Rand, je nachdem, wohin du dich drehen musst. ⚡ (Taste U) springt direkt hin. Mit „Alle zu mir rufen“ springen alle per Tastendruck zusammen. Die große Karte lässt sich zoomen.
 
 **Zehn Team-Aufgaben**, auch allein spielbar: Koloss-Alarm, Schatzsuche, Der große Coup, Reaktor-Wache, Goldtransport, Ringjagd, Feueralarm, Synchron-Schalter, Riesenball und Tanz-Flashmob.
 
