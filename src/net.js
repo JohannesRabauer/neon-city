@@ -6,7 +6,7 @@ import { cleanEvent, cleanWorld, cleanBroken, cleanName, cleanRound, cleanTeam, 
 import { encode, decode, newer } from './wire.js';
 import { cleanLook, packLook, START_LOOK } from './looks.js';
 
-const PREFIX = 'neoncity4000-v6-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', TICK = 66, LOST = 10000, GONE = 20000, FAR = 160;
+const PREFIX = 'neoncity4000-v7-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', TICK = 66, LOST = 10000, GONE = 20000, FAR = 160;
 const okId = v => typeof v === 'string' && /^[\w-]{1,24}$/.test(v), sleep = ms => new Promise(r => setTimeout(r, ms));
 const HOSTONLY = new Set(['party', 'pts', 'grab', 'hav', 'work']), DIRECT = new Set(['hit', 'deal', 'free']);
 export const cleanCode = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);

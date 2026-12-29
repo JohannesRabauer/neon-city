@@ -87,6 +87,10 @@ npm run build
 
 Technik: [Three.js](https://threejs.org), PeerJS und Vite. Jeder Push auf `main` wird getestet, gebaut und auf GitHub Pages veröffentlicht.
 
+**Schaden, Räder, Schweben.** Autos verbeulen dort, wo es kracht, in vier Stufen bis zum Wrack. Räder drehen und lenken sichtbar, das Hoverbike schwebt auch übers Wasser.
+
+**Die Unterwelt.** Nachts zeigen lila Augen den Weg zu geheimen Rennen unter der Stadt: zehn Gegner, Rangliste, Tunnel-Tuning mit Respekt, danach endlose Tiefen.
+
 **Echte Physik.** Hochhäuser kippen, zerbrechen, reißen Nachbarn mit und brennen. Liegende Brocken versinken nach einigen Sekunden im Staub. Wird ein Gerät zu langsam, schaltet das Spiel die Physik stufenweise herunter. Mit `?physics` an der Adresse stehen Bildrate und Rechenzeit unten im Bild. Gerechnet wird mit [Rapier](https://rapier.rs) (Apache 2.0, [Lizenztext](public/rapier-license.txt)).
 
 | Datei | Inhalt |
@@ -100,6 +104,7 @@ Technik: [Three.js](https://threejs.org), PeerJS und Vite. Jeder Push auf `main`
 | `src/break.js` | Zellen, Statik und Wiederaufbau zerstörbarer Bauwerke |
 | `src/wreck.js` | Rammen, Trümmer, Explosionen, Schaden und Kosten |
 | `src/minigames.js`, `src/music.js` | Minispiele und Radio |
+| `src/cars.js`, `src/under.js` | Räder, Schweben und Autoschaden; geheime Tunnelrennen |
 | `src/actors.js` | Fahrzeuge, Passanten, Tiere, Polizei |
 | `src/lots.js`, `src/stores.js` | Eigene Läden: Regeln und Gebäude in der Stadt |
 | `src/game.js` | Spielablauf, Interaktion, Bauen |

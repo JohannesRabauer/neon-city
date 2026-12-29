@@ -123,6 +123,18 @@ export const RACES = {
   sky:    { name: tr('Himmelsreise'), kind: 'fly', lvl: 12, laps: 1, pts: [[0, 165, 14], [-25, 140, 60], [-25, -60, 60], [30, -300, 40], [24, -470, 58], [200, -300, 50], [440, -110, 30], [560, 60, 26], [430, 280, 30], [405, 460, 46], [250, 392, 26], [60, 350, 22], [0, 165, 14]] },
   run:    { name: tr('Strandlauf'), kind: 'foot', lvl: 1, laps: 1, pts: [[-10, 137], [-60, 165], [-10, 180], [30, 160], [60, 178], [75, 181], [75, 200], [75, 235]] },
 };
+// Geheime Tunnelrennen: Strecken auf dem Straßenraster und zehn Gegner vom leichtesten zum Chef
+export const TUNNELS = [
+  { name: tr('Rattenring'), pts: [[3, 2], [6, 2], [6, 4], [3, 4], [3, 2]] },
+  { name: tr('Kanal 9'), pts: [[3, 2], [6, 2], [6, 0], [9, 0], [9, 2], [8, 2], [8, 4], [3, 4], [3, 2]] },
+  { name: tr('Die vergessene U-Bahn'), pts: [[3, 2], [3, 0], [1, 0], [1, 3], [0, 3], [0, 5], [3, 5], [3, 4], [6, 4], [6, 2], [3, 2]] },
+  { name: tr('Herz der Stadt'), pts: [[3, 2], [3, 0], [9, 0], [9, 2], [8, 2], [8, 5], [0, 5], [0, 3], [1, 3], [1, 2], [3, 2]] },
+];
+export const DUELS = [
+  { who: tr('Rost-Rudi'), car: 'city', color: 0xff8a1f, t: 0, laps: 2 }, { who: tr('Blinker-Bea'), car: 'van', color: 0xffd84d, t: 0, laps: 2, rev: 1 }, { who: tr('Schrauber-Sven'), car: 'buggy', color: 0x37e09a, t: 1, laps: 1 },
+  { who: tr('Neon-Nele'), car: 'sport', color: 0xff3df2, t: 2, laps: 1 }, { who: tr('Der Maulwurf'), car: 'truck', color: 0x7a5b46, t: 1, laps: 2, rev: 1 }, { who: tr('Lady Funke'), car: 'bike', color: 0xff5c7a, t: 0, laps: 3 },
+  { who: tr('Doppel-Null'), car: 'limo', color: 0x3a3f52, t: 2, laps: 2, rev: 1 }, { who: tr('Die Spinne'), car: 'hyper', color: 0x37ff9f, t: 3, laps: 1 }, { who: tr('Chrom-Charlie'), car: 'hyper', color: 0xc9d2ea, t: 1, laps: 3 }, { who: tr('Der Schatten'), car: 'phantom', color: 0x2a1a50, t: 3, laps: 2, rev: 1 },
+];
 export const LEAGUE = ['', 'Bronze', tr('Silber'), 'Gold'];
 export const racePrize = (r, c) => Math.round((250 + r.lvl * 130) * [0, 1, 2.2, 4.5][c] / 10) * 10;
 

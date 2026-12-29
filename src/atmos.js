@@ -56,7 +56,7 @@ export class Atmos {
     // Funken, Explosionen, Feuerwerk
     this.pp = new Float32Array(N_PART * 3).fill(-999); this.pc = new Float32Array(N_PART * 3); this.pv = Array.from({ length: N_PART }, () => ({ x: 0, y: 0, z: 0, l: 0, m: 1, g: 9, c: [1, 1, 1] })); this.pi = 0;
     const pg = this.pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(this.pp, 3)); pg.setAttribute('color', new THREE.BufferAttribute(this.pc, 3));
-    const pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: .34, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); pts.frustumCulled = false; s.add(pts);
+    const pts = this.pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: .34, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); pts.frustumCulled = false; s.add(pts);
     const rg = this.rg = new THREE.BufferGeometry(); this.rp = new Float32Array(N_RAIN * 6); this.rs = Array.from({ length: N_RAIN }, () => [(Math.random() - .5) * 44, Math.random() * 24, (Math.random() - .5) * 44]); rg.setAttribute('position', new THREE.BufferAttribute(this.rp, 3));
     this.rainMesh = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xb8d8ff, transparent: true, opacity: .4, depthWrite: false })); this.rainMesh.frustumCulled = false; this.rainMesh.visible = false; s.add(this.rainMesh);
     // Luftverkehr zwischen den Türmen
@@ -72,7 +72,7 @@ export class Atmos {
   resize() { if (!this.composer) return; const r = this.g.renderer; this.composer.setPixelRatio(r.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); }
   render() { if (this.composer) this.composer.render(); else this.g.renderer.render(this.g.scene, this.g.camera); }
   spark(x, y, z, n, color, sp = 6, life = .7, grav = 9) {
-    A.set(color); for (let i = 0; i < n; i++) { const k = this.pi = (this.pi + 1) % N_PART, v = this.pv[k], a = Math.random() * 6.28, e = Math.random() * 2 - .7, q = sp * (.35 + Math.random() * .65), c = Math.sqrt(Math.max(0, 1 - e * e * .5)); v.x = Math.cos(a) * c * q; v.y = e * q; v.z = Math.sin(a) * c * q; v.m = v.l = life * (.5 + Math.random() * .6); v.g = grav; v.f = y >= -.2 ? .06 : y > -1.3 ? -.86 : -6.9; v.c[0] = A.r * 2; v.c[1] = A.g * 2; v.c[2] = A.b * 2; this.pp[k * 3] = x; this.pp[k * 3 + 1] = y; this.pp[k * 3 + 2] = z; }
+    A.set(color); for (let i = 0; i < n; i++) { const k = this.pi = (this.pi + 1) % N_PART, v = this.pv[k], a = Math.random() * 6.28, e = Math.random() * 2 - .7, q = sp * (.35 + Math.random() * .65), c = Math.sqrt(Math.max(0, 1 - e * e * .5)); v.x = Math.cos(a) * c * q; v.y = e * q; v.z = Math.sin(a) * c * q; v.m = v.l = life * (.5 + Math.random() * .6); v.g = grav; v.f = y < -20 ? -39.94 : y >= -.2 ? .06 : y > -1.3 ? -.86 : -6.9; v.c[0] = A.r * 2; v.c[1] = A.g * 2; v.c[2] = A.b * 2; this.pp[k * 3] = x; this.pp[k * 3 + 1] = y; this.pp[k * 3 + 2] = z; }
   }
   firework(x, z, y = 45) { const c = [0xff3df2, 0x19f0ff, 0xffd84d, 0x37ff9f, 0xff5c3a]; this.spark(x, y + Math.random() * 14, z, 90, c[Math.floor(Math.random() * 5)], 17, 1.7, 7); }
   update(dt) {

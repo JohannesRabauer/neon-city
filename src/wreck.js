@@ -2,7 +2,8 @@
 import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { surface, KINDS } from './surface.js';
-import { Geo, makeVehicle, dispose } from './models.js';
+import { Geo, group, makeVehicle, dispose } from './models.js';
+import { dress } from './cars.js';
 import { open, kill, support, redraw, mend, mesh, copyParts, cellPos, rest, near, clumps, pack } from './break.js';
 import { WANTED, INSURE } from './data.js';
 import { dist, clamp, baseHeight, isLand, WORLD } from './logic.js';
@@ -27,7 +28,7 @@ export class Wreck {
   bit(x, y, z, s, color, vx, vy, vz, flat = false) { const i = this.bi = (this.bi + 1) % this.N, b = this.bits[i]; Object.assign(b, { x, y, z, w: s * rand(.6, 1.5), h: s * (flat ? .25 : rand(.4, 1)), d: s * rand(.6, 1.4), vx, vy, vz, a: rand(0, 6), b: rand(0, 6), wa: rand(-9, 9), wb: rand(-9, 9), t: rand(14, 24), rest: false }); this.bm.setColorAt(i, this.col.set(color)); this.bm.instanceColor.needsUpdate = true; }
   puff(x, y, z, s, color = 0xe8d6cf) { const i = this.di = (this.di + 1) % this.D; Object.assign(this.puffs[i], { x, y, z, s, t: 1, vx: rand(-2, 2), vy: rand(.6, 2.6), vz: rand(-2, 2), a: rand(0, 6), k: rand(.5, .9) }); this.dm.setColorAt(i, this.col.set(color)); this.dm.instanceColor.needsUpdate = true; }
   drop(x, y, z, v) { const i = this.si = (this.si + 1) % this.P, s = this.scrap[i]; if (s.t > 0) this.g.me.scrap += s.v; Object.assign(s, { x, y, z, vx: rand(-4, 4), vy: rand(4, 8), vz: rand(-4, 4), v, t: 45, age: 0 }); this.sm.setColorAt(i, this.col.set(v > 60 ? 0xffd84d : 0x19f0ff).multiplyScalar(1.6)); this.sm.instanceColor.needsUpdate = true; }
-  burst(x, y, z, n, colors, sp, dx = 0, dz = 0, s = .55) { for (let i = 0; i < n; i++) { const a = rand(0, 6.28), q = rand(.2, 1) * sp * .5; this.bit(x + rand(-.8, .8), Math.max(.2, y + rand(-1, 1)), z + rand(-.8, .8), rand(.5, 1.3) * s, pick(colors), dx * rand(.3, 1) + Math.sin(a) * q, rand(1, 4) + sp * .3, dz * rand(.3, 1) + Math.cos(a) * q, Math.random() < .4); } }
+  burst(x, y, z, n, colors, sp, dx = 0, dz = 0, s = .55) { for (let i = 0; i < n; i++) { const a = rand(0, 6.28), q = rand(.2, 1) * sp * .5; this.bit(x + rand(-.8, .8), Math.max(y < -20 ? -39.8 : .2, y + rand(-1, 1)), z + rand(-.8, .8), rand(.5, 1.3) * s, pick(colors), dx * rand(.3, 1) + Math.sin(a) * q, rand(1, 4) + sp * .3, dz * rand(.3, 1) + Math.cos(a) * q, Math.random() < .4); } }
   palette(S, cell) {
     if (!S.pal) { if (S.grid && !S.pieces) return GREY; S.pal = new Map(); if (S.grid) for (const p of S.pieces) { const c = p.c ?? p.gable?.[6]; if (c === undefined || p.cell < 0) continue; const a = S.pal.get(p.cell); a ? a.push(c) : S.pal.set(p.cell, [c]); } else { const a = S.parts.filter(p => p.b).map(p => p.b[6]); S.pal.set(0, a.length ? a : S.cols || GREY); } }
     return S.pal.get(cell) || GREY;
@@ -50,7 +51,7 @@ export class Wreck {
       const n = cells.length, left = sp * sp - n * e; if (S.grid) cells = this.ragged(S, cells, clamp(left / 900, 0, .4)); if (!this.smash(S, cells, { dx: dx * sp, dz: dz * sp, sp, mine })) continue;
       sp = Math.max(sp * .45, Math.sqrt(Math.max(0, left))); broke += n * S.k.str; heavy ||= S.k.str > 7;
     }
-    if (broke && v === g.car) { g.hurtCar(broke * (heavy ? .1 : .06) / P); g.fx.shake = Math.max(g.fx.shake, clamp(broke / 130, .12, heavy ? .6 : .2)); }
+    if (broke && v === g.car) { v.from(dx, dz); g.hurtCar(broke * (heavy ? .1 : .06) / P); g.fx.shake = Math.max(g.fx.shake, clamp(broke / 130, .12, heavy ? .6 : .2)); }
     return sp * s;
   }
   // Ausgefranster Rand: Nachbarzellen brechen zufällig mit, nach oben etwas häufiger.
@@ -125,12 +126,16 @@ export class Wreck {
     for (const b of this.bits) if (b.t > 0) { const d = Math.hypot(b.x - x, b.z - z); if (d < r + 2) { b.rest = false; b.vx += (b.x - x) / (d || 1) * 9; b.vz += (b.z - z) / (d || 1) * 9; b.vy = rand(5, 11); } }
   }
   // --- Fahrzeuge ---
+  // Erst weißer Dampf, dann grauer Rauch, zuletzt schwarzer Qualm mit Funken und Flammen aus der Haube
+  smoke(dt, x, y, z, h, len, hp) {
+    const s = hp < 20 ? 2 : hp < 45 ? 1 : 0; if (Math.random() > dt * [2.2, 5, 9][s]) return; const X = x + Math.sin(h) * len, Z = z + Math.cos(h) * len; this.puff(X, y + 1.1, Z, [.35, .55, .8][s], [0xe8e6ee, 0x8b8494, 0x35323c][s]); if (s > 1) this.g.fx.spark(X, y + 1, Z, 2, pick([0xff7a1f, 0xffb02a, 0xffe08a]), 2.4, .5, -3);
+  }
   hitCar(v, n, mine, kx = 0, kz = 0, up = 0) {
-    if (v.fuse) return; const g = this.g; v.hp -= n * (v.spec.tough || 1); if (mine) v.by = true; g.syncCar(v); const k = 1 / (v.spec.mass || 1); v.kx = (v.kx || 0) + kx * k; v.kz = (v.kz || 0) + kz * k; v.ks = rand(-1, 1) * Math.hypot(kx, kz) * .3; if (up) v.ky = up * k; if (n > 6) { this.burst(v.x, v.y + .9, v.z, Math.min(8, 2 + n / 7 | 0), [v.color, v.color, 0x9be8ff, 0x222a44], 7, kx * .4, kz * .4, .32); this.noise(.6); } if (v.hp <= 0) this.ignite(v);
+    if (v.fuse) return; const g = this.g; if (kx || kz) v.from(-kx, -kz); v.hp -= n * (v.spec.tough || 1); if (mine) v.by = true; g.syncCar(v); const k = 1 / (v.spec.mass || 1); v.kx = (v.kx || 0) + kx * k; v.kz = (v.kz || 0) + kz * k; v.ks = rand(-1, 1) * Math.hypot(kx, kz) * .3; if (up) v.ky = up * k; if (n > 6) { this.burst(v.x, v.y + .9, v.z, Math.min(8, 2 + n / 7 | 0), [v.color, v.color, 0x9be8ff, 0x222a44], 7, kx * .4, kz * .4, .32); this.noise(.6); } if (v.hp <= 0) this.ignite(v);
   }
   ignite(v) { const g = this.g; if (v.fuse || g.q.race && v === g.car) return; v.hp = 0; v.fuse = v === g.car ? 3.6 : rand(.7, 2.2); if (v.ai?.mode === 'traffic') v.was = v.type; if (v !== g.q.prey) v.ai = null; const a = g.actors, i = a.units.indexOf(v); if (i >= 0) { if (v.cop) a.removeCop(v.cop); a.units.splice(i, 1); } if (v === g.car) { g.ui.banner(tr('RAUS HIER!'), tr('Dein Fahrzeug explodiert gleich'), 'bad'); sfx.alarm(); } }
   boom(v) {
-    const g = this.g, a = g.actors, me = v === g.car; v.fuse = 0; g.syncCar(v); if (me) { g.leave(true); g.hurt(40); } else if (v.by && !g.car && dist(v.x, v.z, g.pl.x, g.pl.z) < 5) g.hurt(24); a.drop(v); const x = v.x, y = v.y, z = v.z, m = makeVehicle(v.type, 0x2b2a33); m.remove(m.children[2]); m.rotation.y = v.h; this.fly(m, x, y + .6, z, (v.kx || 0) * .4 + rand(-3, 3), rand(9, 13), (v.kz || 0) * .4 + rand(-3, 3), .5, 12); this.flying.at(-1).keep = true;
+    const g = this.g, a = g.actors, me = v === g.car; v.fuse = 0; g.syncCar(v); if (me) { g.leave(true); g.hurt(40); } else if (v.by && !g.car && dist(v.x, v.z, g.pl.x, g.pl.z) < 5) g.hurt(24); a.drop(v); const x = v.x, y = v.y, z = v.z, m = makeVehicle(v.type, 0x2b2a33 & ~7 | v.color & 7); dress(m, 4, [3, 3, 3, 3]); m.remove(m.children[2]); if (m.userData.rims.length) { m.userData.rims = m.userData.rims.slice(0, 2); for (let i = 0; i < 2; i++) { const q = new Geo('cloth'); q.cyl(0, 0, 0, .42, .42, .26, 0x20222e, 14, 'x').as('fine').cyl(.02, 0, 0, .26, .26, .26, 0x8a93b0, 10, 'x'); this.fly(group(q, null), x, y + .8, z, rand(-9, 9), rand(8, 14), rand(-9, 9), .42, 9); } } m.rotation.y = v.h; this.fly(m, x, y + .6, z, (v.kx || 0) * .4 + rand(-3, 3), rand(9, 13), (v.kz || 0) * .4 + rand(-3, 3), .5, 12); this.flying.at(-1).keep = true;
     this.burst(x, y + 1, z, 12, [v.color, 0x222a44, v.color, 0x9be8ff], 13, 0, 0, .5); for (let i = 0; i < 4; i++) this.puff(x + rand(-1, 1), y + 1.5, z + rand(-1, 1), 2.6, 0x4a4456); g.fight.explode(x, y + 1, z, 4.6, 40, !!v.by || me);
     const val = Math.max(400, (v.spec.price || 3000) * .2); if (!v.own && v.by) this.account({ kind: 'car', k: { name: v.spec.name }, v: val, x, z, mine: true, legal: false }, val, 0, [x, 1, z]); if (v.own) g.ui.toast(tr`${v.spec.name} ist Schrott. Am Handy unter Autos kannst du die Bergung bezahlen.`, 'bad');
     if (v.was) { for (let i = 0; i < 6; i++) { const n = a.addTraffic(v.was); if (dist(n.x, n.z, g.pl.x, g.pl.z) > 70) break; if (i < 5) a.drop(n); } } else if (v.home) this.lost.push({ p: v.home, t: g.time + 90 });
@@ -164,7 +169,7 @@ export class Wreck {
     }
     for (const v of [...g.actors.cars]) {
       if (v.fuse) { v.fuse -= dt; if (Math.random() < dt * 26) { g.fx.spark(v.x, v.y + 1.3, v.z, 2, pick([0xff5c1a, 0xffb02a]), 3, .7, -4); if (Math.random() < .3) this.puff(v.x, v.y + 1.8, v.z, .9, 0x3a3644); } if (v.fuse <= 0) this.boom(v); }
-      else if (v.hp < 35 && Math.random() < dt * 5 && v.mesh.visible) this.puff(v.x - Math.sin(v.h) * -1, v.y + 1.4, v.z, .6, 0x8b8494);
+      else if (v.mesh.visible && v.hp < 60) this.smoke(dt, v.x, v.y, v.z, v.h, v.spec.len, v.hp);
       if (v.kx || v.kz || v.ky) this.shove(v, dt);
     }
     // Brocken fallen, drehen sich und zerplatzen beim Aufschlag in Kleinteile
@@ -199,13 +204,13 @@ export class Wreck {
   }
   shove(v, dt) { // weggeschleudertes Fahrzeug
     const g = this.g, col = g.world.col, k = Math.max(0, 1 - 2.4 * dt), sp = Math.hypot(v.kx || 0, v.kz || 0); v.x = clamp(v.x + (v.kx || 0) * dt, WORLD.x0, WORLD.x1); v.z = clamp(v.z + (v.kz || 0) * dt, WORLD.z0, WORLD.z1); v.h += (v.ks || 0) * dt; const p = { x: v.x, z: v.z }; if (sp > 5) { const s = this.ram(v, p, v.spec.r, sp, v.kx / sp, v.kz / sp) / sp; v.kx *= s; v.kz *= s; } if (col.push(p, v.spec.r, v.y + .6, v.y + 1.5)) { v.x = p.x; v.z = p.z; v.kx *= .5; v.kz *= .5; }
-    if (v.ky) { v.y += v.ky * dt; v.ky -= 20 * dt; const gr = Math.max(0, col.ground(v.x, v.z, .5, v.y + .75)); if (v.y <= gr) { v.y = gr; v.ky = 0; } } v.kx *= k; v.kz *= k; v.ks = (v.ks || 0) * k; if (sp < .6 && !v.ky) v.kx = v.kz = v.ks = 0; if (!isLand(v.x, v.z) && !v.spec.boat && !v.spec.fly && v !== g.car && !v.fuse) { v.fuse = .4; v.ai?.mode === 'traffic' && (v.was = v.type); v.ai = null; }
+    if (v.ky) { v.y += v.ky * dt; v.ky -= 20 * dt; const gr = Math.max(g.deep || 0, col.ground(v.x, v.z, .5, v.y + .75)); if (v.y <= gr) { v.y = gr; v.ky = 0; } } v.kx *= k; v.kz *= k; v.ks = (v.ks || 0) * k; if (sp < .6 && !v.ky) v.kx = v.kz = v.ks = 0; if (!isLand(v.x, v.z) && !v.spec.boat && !v.spec.fly && !v.spec.hover && v !== g.car && !v.fuse) { v.fuse = .4; v.ai?.mode === 'traffic' && (v.was = v.type); v.ai = null; }
   }
   draw(dt) {
     const { o } = this, { pl, car, me } = this.g, cam = this.g.camera.position, cs = car ? Math.abs(car.v) : 0; let up = false;
     for (let i = 0; i < this.N; i++) {
       const b = this.bits[i]; if (b.t <= 0) continue; b.t -= dt; if (b.t <= 0) { this.bm.setMatrixAt(i, HIDE); up = true; continue; } if (car && cs > 3 && b.y < car.y + 1.6 && Math.abs(b.x - car.x) < 2.2 && Math.abs(b.z - car.z) < 2.2) { b.rest = false; b.vx = Math.sin(car.h) * car.v * .8 + rand(-3, 3); b.vz = Math.cos(car.h) * car.v * .8 + rand(-3, 3); b.vy = rand(2, 6); b.wa = rand(-9, 9); } if (b.rest && b.t > 1) continue;
-      if (!b.rest) { b.vy -= 22 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.a += b.wa * dt; b.b += b.wb * dt; const g = baseHeight(b.x, b.z) + b.h * .5 + .03; if (b.y < g && b.vy < 0) { b.y = g; if (b.vy < -5) { b.vy *= -.32; b.vx *= .6; b.vz *= .6; b.wa *= .5; b.wb *= .5; } else { b.rest = true; b.a = 0; b.vy = 0; } } }
+      if (!b.rest) { b.vy -= 22 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.a += b.wa * dt; b.b += b.wb * dt; const g = (b.y < -20 ? -40 : baseHeight(b.x, b.z)) + b.h * .5 + .03; if (b.y < g && b.vy < 0) { b.y = g; if (b.vy < -5) { b.vy *= -.32; b.vx *= .6; b.vz *= .6; b.wa *= .5; b.wb *= .5; } else { b.rest = true; b.a = 0; b.vy = 0; } } }
       const s = Math.min(1, b.t); o.position.set(b.x, b.y, b.z); o.rotation.set(b.a, b.b, 0); o.scale.set(b.w * s, b.h * s, b.d * s); o.updateMatrix(); this.bm.setMatrixAt(i, o.matrix); up = true;
     } if (up) this.bm.instanceMatrix.needsUpdate = true; up = false;
     for (let i = 0; i < this.D; i++) { const p = this.puffs[i]; if (p.t <= 0) continue; p.t -= dt * p.k; up = true; if (p.t <= 0) { this.dm.setMatrixAt(i, HIDE); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const s = p.s * Math.sin(Math.min(1, (1 - p.t) * 4 + .3) * 1.57) * Math.min(1, p.t * 1.6) * clamp((Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) - 3 - p.s * .5) / 4, 0, 1); o.position.set(p.x, p.y, p.z); o.rotation.set(p.a, p.a + p.t, 0); o.scale.setScalar(s); o.updateMatrix(); this.dm.setMatrixAt(i, o.matrix); } if (up) this.dm.instanceMatrix.needsUpdate = true; up = false;

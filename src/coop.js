@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { PLACES } from './data.js';
 import { CHESTS } from './regions.js';
 import { Geo, group, makeVehicle } from './models.js';
+import { roll } from './cars.js';
 import { VEHICLES, FLOOR, SEA, clamp, dist, isLand, dry, terrain, nearestNode, onRoad, roadX, roadZ, wrapAngle } from './logic.js';
 import { sfx } from './audio.js';
 
@@ -175,7 +176,7 @@ export class Stage {
       if (u.hoop) { u.hoop.material.color.set(r.m === 'sync' && o[4] ? 0x37ff9f : 0x19f0ff); const s = r.m === 'heist' ? [0, 5, 8, 13][r.st] : 4.2; u.hoop.scale.setScalar(s * (1 + Math.sin(g.time * 4) * .03)); q.o.children[1].scale.set(s * .96, 1, s * .96); }
       if (o[0] === K.fire && dist(p.x, p.z, pl.x, pl.z) < 160) { for (let n = 0; n < 2; n++) g.fx.spark(p.x + rand(-2, 2), rand(.2, 3.4 * o[4] + .4), p.z + rand(-2, 2), 1, pick([0xff5c1a, 0xffb02a, 0xff8a1f]), 3, .9, -4); if (Math.random() < .12) g.wreck.puff(p.x + rand(-1, 1), 4, p.z, 1.3, 0x3a3644); if (!g.car && dist(p.x, p.z, pl.x, pl.z) < 7.5) { pl.h = Math.atan2(p.x - pl.x, p.z - pl.z); for (let n = 0; n < 3; n++) { const f = Math.random(); g.fx.spark(pl.x + (p.x - pl.x) * f, pl.y + 1.4 + Math.sin(f * 3.14), pl.z + (p.z - pl.z) * f, 1, 0x7fd8ff, 1.4, .35); } } }
       if (u.roll && v > .2) { const a = Math.atan2(p.x - ox, p.z - oz); u.roll.rotateOnWorldAxis(this.ax ??= new THREE.Vector3(), 0); this.ax.set(Math.cos(a), 0, -Math.sin(a)); u.roll.rotateOnWorldAxis(this.ax, v * dt / 4.5); }
-      if (o[0] === K.truck || o[0] === K.wall) q.o.rotation.y += wrapAngle((o[6] || 0) - q.o.rotation.y) * Math.min(1, 5 * dt); if (u.legs) this.stomp(q, o, r, dt, v);
+      if (o[0] === K.truck) roll(q.o.children[0], p.x / 1.5, p.z / 1.5, q.o.rotation.y, dt); if (o[0] === K.truck || o[0] === K.wall) q.o.rotation.y += wrapAngle((o[6] || 0) - q.o.rotation.y) * Math.min(1, 5 * dt); if (u.legs) this.stomp(q, o, r, dt, v);
     });
     if (P.in) { this.ram(dt); this.enemies(C, r, dt); if ((this.t -= dt) <= 0) { this.t = .22; for (const [i, n] of this.acc) if (n >= 1) P.send({ k: 'work', i, n: Math.min(20000, Math.round(n)) }); this.acc.clear(); } }
   }

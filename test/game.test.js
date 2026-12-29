@@ -97,7 +97,7 @@ test('Spielerzustände überstehen den Weg durchs Netz', () => {
   const s = { x: -655.5, y: 12.25, z: 689.9, h: -1, v: 'police', vc: 0xff3da5, c: 0x19c8ff, k: 'crown', g: 'boom', w: 5, e: 4, f: 5, hp: 63, r: 20 }, q = decode(encode(70000, [[3, s], [19, { ...s, v: null }]]));
   assert.equal(q.seq, 70000 & 0xffff); assert.equal(q.list.length, 2); const [slot, d] = q.list[0]; assert.equal(slot, 3); for (const k of ['v', 'vc', 'c', 'k', 'g', 'w', 'e', 'f', 'hp', 'r']) assert.equal(d[k], s[k], k);
   for (const k of ['x', 'y', 'z']) assert.ok(Math.abs(d[k] - s[k]) < .02); assert.ok(Math.abs(Math.sin(d.h) - Math.sin(s.h)) < .03); assert.equal(q.list[1][1].v, null);
-  assert.equal(encode(1, [[0, s]]).byteLength, 22); assert.equal(decode(new Uint8Array(7)), null); assert.equal(decode('x'), null); const junk = decode(new Uint8Array(22).fill(255)).list[0][1]; assert.equal(junk.v, null); assert.equal(junk.k, 'none'); assert.equal(junk.g, 'bat'); assert.equal(junk.hp, 100);
+  assert.equal(encode(1, [[0, s]]).byteLength, 24); assert.equal(decode(new Uint8Array(7)), null); assert.equal(decode('x'), null); const junk = decode(new Uint8Array(24).fill(255)).list[0][1]; assert.equal(junk.v, null); assert.equal(junk.k, 'none'); assert.equal(junk.g, 'bat'); assert.equal(junk.hp, 100);
   assert.ok(newer(1, null) && newer(2, 65535) && !newer(5, 5) && !newer(65535, 2));
 });
 test('Runden und Kämpfe aus dem Netz werden geprüft', () => {

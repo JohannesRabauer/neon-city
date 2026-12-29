@@ -88,7 +88,7 @@ export function rng(seed) {
 
 export const VEHICLES = {
   city:   { name: tr('Stadtflitzer'), price: 900,   max: 22, acc: 12, turn: 2.1, r: 1.15, len: 1.3 },
-  bike:   { name: 'Hoverbike',    price: 1400, lvl: 2,  max: 31, acc: 20, turn: 2.6, r: 0.7,  len: 0.7, mass: .5 },
+  bike:   { name: 'Hoverbike',    price: 1400, lvl: 2,  max: 31, acc: 20, turn: 2.6, r: 0.7,  len: 0.7, mass: .5, hover: true },
   van:    { name: tr('Cargo-Van'),    price: 1800, lvl: 2,  max: 19, acc: 9,  turn: 1.7, r: 1.3,  len: 1.7, mass: 1.6 },
   sport:  { name: 'Neon GT',      price: 6000, lvl: 5,  max: 39, acc: 24, turn: 2.2, r: 1.15, len: 1.4 },
   limo:   { name: 'Royal 4000',   price: 9000, lvl: 8,  max: 32, acc: 16, turn: 1.7, r: 1.25, len: 2.1, mass: 1.4 },
@@ -100,6 +100,7 @@ export const VEHICLES = {
   jet:    { name: tr('Jetski'),       price: 2200, lvl: 3,  max: 19, acc: 11, turn: 2.4, r: .8,   len: .8,  boat: true },
   boat:   { name: tr('Speedboot'),    price: 12000, lvl: 7, max: 26, acc: 12, turn: 1.7, r: 1.4,  len: 2.2, boat: true },
   police: { name: tr('Polizeiwagen'), price: 0,     max: 31, acc: 18, turn: 2.3, r: 1.2,  len: 1.4, mass: 1.2 },
+  phantom: { name: 'Phantom',     price: 90000, max: 54, acc: 38, turn: 2.45, r: 1.15, len: 1.5, secret: true }, // nur als Preis der Unterwelt
 };
 export const ITEMS = {
   shoes:  { name: tr('Turbo-Schuhe'),   price: 400,  desc: tr('Du rennst 25 % schneller.') },
@@ -157,7 +158,7 @@ export const newWorldState = () => ({ builds: [], owners: {}, levels: {} });
 export const newPlayer = () => ({
   pid: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), name: 'Spieler', money: 250, rep: 0,
   bag: [], items: {}, cars: [], esc: [], done: [], pet: null, shirt: 0x00b8d9, look: null, wear: [], x: START.x, z: START.z,
-  btn: 1, xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, lots: {}, chips: [], fish: {}, hi: {}, goals: [], seen: [], scrap: 0, ins: 0, tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, perf: 0, res: 0, auto: null, full: 0, daily: '',
+  btn: 1, xp: 0, skills: {}, weapons: { bat: 1 }, weapon: 'bat', stats: {}, ach: {}, miss: {}, races: {}, best: {}, turfs: {}, biz: {}, lots: {}, chips: [], fish: {}, hi: {}, goals: [], seen: [], ug: { f: 0, s: 0, r: 0, p: 0, h: 0, t: [0, 0, 0], b: {} }, scrap: 0, ins: 0, tut: 0, hat: 'none', hats: [], tod: 17.6, arena: 0, station: 1, gfx: null, perf: 0, res: 0, auto: null, full: 0, daily: '',
 });
 
 // --- Prüfung von Netzwerkdaten: nur gültige, begrenzte Werte kommen ins Spiel. ---
@@ -267,6 +268,7 @@ export function cleanPlayer(p) {
   d.fish = nums(p.fish, D.FISH.map(f => f[0]), 1, 1e6); if (Array.isArray(p.chips)) d.chips = [...new Set(p.chips.filter(i => int(i, 0, 79)))];
   if (Array.isArray(p.goals)) d.goals = p.goals.filter(g => g && D.GOALS.some(q => q[0] === g.k) && num(g.n, 1e9) && g.n > 0 && num(g.b, 1e12)).slice(0, 3).map(g => ({ k: g.k, n: g.n, b: g.b }));
   if (Array.isArray(p.seen)) d.seen = [...new Set(p.seen.filter(k => has(REGIONS, k)))]; if (num(p.scrap, 1e6)) d.scrap = Math.max(0, Math.floor(p.scrap)); if (int(p.ins, 0, 3)) d.ins = p.ins;
+  if (p.ug && typeof p.ug === 'object') { const u = p.ug, o = d.ug; if (u.f === 1) o.f = 1; if (u.s === 1) o.s = 1; if (int(u.r, 0, D.DUELS.length)) o.r = u.r; if (int(u.p, 0, 999)) o.p = u.p; if (int(u.h, 0, 999) && o.r === D.DUELS.length) o.h = u.h; if (Array.isArray(u.t)) o.t = o.t.map((_, i) => (int(u.t[i], 0, 5) ? u.t[i] : 0)); o.b = nums(u.b, D.DUELS.map((_, i) => String(i)), 1, 1e4, false); }
   if (int(p.tut, 0, 99)) d.tut = p.tut; if (Array.isArray(p.hats)) d.hats = p.hats.filter(h => has(D.HATS, h)).slice(0, 20); if (has(D.HATS, p.hat)) d.hat = p.hat;
   d.wear = cleanWear(p.wear); d.look = dressed(cleanLook(p.look), d); if (d.hat !== 'none' && D.HATS[d.hat][1] && !d.hats.includes(d.hat)) d.hat = 'none';
   if (num(p.tod, 24) && p.tod >= 0) d.tod = p.tod; if (int(p.arena, 0, 9999)) d.arena = p.arena; if (int(p.station, 0, 3)) d.station = p.station; if (int(p.gfx, 0, 2)) d.gfx = p.gfx; if (int(p.perf, 0, 4)) d.perf = p.perf; if (int(p.res, 0, 2)) d.res = p.res; if (int(p.auto, 0, 5)) d.auto = p.auto; if (int(p.full, 0, 1)) d.full = p.full; if (int(p.btn, 0, 2)) d.btn = p.btn; if (typeof p.daily === 'string') d.daily = p.daily.slice(0, 10);
