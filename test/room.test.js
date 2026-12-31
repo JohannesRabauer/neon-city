@@ -1,0 +1,9 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
+const L = new Set(); globalThis.addEventListener = (n, f) => L.add(f); globalThis.removeEventListener = (n, f) => L.delete(f);
+const { cleanRoom, readRoom, writeRoom, ownRoom, claimRoom, TAB } = await import('../src/room.js');
+const R = { code: 'ABCDE', role: 'host', tab: 'alt', tok: 'geheim', key: 'k1', pid: 'p1', t: Date.now(), open: true, ready: true };
+test('Raumzettel: Gültiges bleibt, Unsinn fliegt raus', () => { assert.deepEqual(cleanRoom({ ...R, x: 1 }), R); for (const q of [null, {}, { ...R, code: 'abc' }, { ...R, role: 'x' }, { ...R, tok: '<b>' }, { ...R, t: 'x' }]) assert.equal(cleanRoom(q), null); mem.set('neon-room', '{kaputt'); assert.equal(readRoom(), null); });
+test('Eigener Link: der neue Tab übernimmt den Raum samt Ausweis', async () => { writeRoom({ ...R, open: false }); const q = await claimRoom('ABCDE'); assert.equal(q.tok, 'geheim'); assert.equal(readRoom().tab, TAB); assert.equal(readRoom().ready, false); });
+test('Eigener Link: wartet, bis der alte Tab gespeichert hat, aber nicht ewig', async () => { writeRoom(R); let done = false; const p = claimRoom('ABCDE').then(() => { done = true; }); await new Promise(r => setTimeout(r, 50)); assert.equal(done, false); for (const f of [...L]) f({ key: 'neon-room-ack', newValue: `${TAB}|1` }); await p; assert.ok(done); writeRoom(R); const t = Date.now(); await claimRoom('ABCDE'); assert.ok(Date.now() - t < 3000); });
+test('Fremder oder alter Link übernimmt nichts', async () => { writeRoom(R); assert.equal(await claimRoom('ZZZZZ'), null); assert.equal(await claimRoom(''), null); assert.equal(readRoom().tab, 'alt'); assert.equal(ownRoom({ ...R, t: Date.now() - 864e5 }, 'ABCDE'), false); });

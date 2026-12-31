@@ -300,3 +300,5 @@ body:has(#moment.mini.on:not([hidden])) #banner{top:56%}
 @media (max-height:480px) and (min-width:480px){.touch.seeking #goal{top:calc(62px + var(--t))}.touch .mate.side{font-size:12px}}
 @media (max-width:620px) and (min-height:481px),(max-width:479px){.touch #seek{top:calc(122px + var(--t))}.touch.seeking #goal{top:calc(178px + var(--t))!important}.touch.seeking #toasts{margin-top:64px}}
 @media (max-width:620px) and (min-height:481px),(max-width:479px){.touch.seeking #party{top:calc(232px + var(--t))}.touch.seeking .mate.side{margin-top:44px}}
+/* Der Raum ist in einen anderen Tab umgezogen */
+#elsewhere{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:#0b0628e6;color:#fff;text-align:center}#elsewhere[hidden]{display:none}#elsewhere .box{max-width:420px}#elsewhere b{font-size:26px}#elsewhere p{font-size:17px;line-height:1.45}#elsewhere button{background:#19f0ff;color:#0b1a3a}

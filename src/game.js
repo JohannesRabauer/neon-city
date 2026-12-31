@@ -27,7 +27,7 @@ import { Show } from './show.js';
 import { Stores } from './stores.js';
 import { loadSurfaces } from './surface.js';
 import { UI, PAINT, usd } from './ui.js';
-import { sfx, unlock, hum } from './audio.js';
+import { ac, sfx, unlock, hum } from './audio.js';
 
 const { clamp, dist, wrapAngle } = L, $ = id => document.getElementById(id), pick = a => a[Math.floor(Math.random() * a.length)];
 const SAVE = 'neon-city-save-v1', TOUCH = matchMedia('(pointer:coarse)').matches, SMALL = matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
@@ -40,7 +40,7 @@ const TALK = {
 };
 
 export class Game {
-  constructor() {
+  constructor(room = null) {
     let raw = null; try { raw = JSON.parse(localStorage.getItem(SAVE)); } catch { /* neuer Spielstand */ }
     this.me = L.cleanPlayer(raw?.me); this.home0 = L.cleanWorld(raw?.world); this.pid = this.me.pid;
     this.time = 0; this.playing = false; this.job = null; this.way = null; this.car = null; this.task = null; this.building = null; this.yaw = 0; this.pitch = .32; this.idle = 9; this.tick = 0; this.rentT = 60; this.saveT = 5; this.pedT = 0;
@@ -61,9 +61,9 @@ export class Game {
     const fit = () => { r.setSize(innerWidth, innerHeight, false); this.camera.aspect = innerWidth / innerHeight; this.camera.fov = innerWidth < innerHeight ? 74 : 62; this.camera.updateProjectionMatrix(); this.fx.resize(); }; addEventListener('resize', fit); fit(); this.gq.apply(); this.gq.warm();
     addEventListener('pagehide', () => { this.save(); if (this.net.on) { this.gone = true; this.net.quit(); } }); addEventListener('pageshow', e => { if (e.persisted && this.gone) location.reload(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.save(); this.hid = Date.now(); } else this.net.wake(Date.now() - (this.hid || Date.now())); });
     $('name').value = L.NONAME.includes(this.me.name) ? '' : this.me.name; this.dress = new Dress(this); $('looks').onclick = () => { this.me.name = L.cleanName($('name').value); this.dress.open('edit', () => {}); }; const first = f => () => (this.me.look ? f() : this.dress.open('first', f)); $('play').onclick = first(() => this.start());
-    const go = async (f, b) => { const all = [$('play'), $('hostbtn'), $('joinbtn')]; this.me.name = L.cleanName($('name').value); all.forEach(x => { x.disabled = true; }); $('msg').textContent = tr('Verbinde …'); try { await f(); $('msg').textContent = ''; this.start(); this.ui.phone('mp'); } catch (e) { $('msg').textContent = e.message || tr('Verbindung fehlgeschlagen.'); } all.forEach(x => { x.disabled = false; }); };
-    const inv = cleanCode(new URLSearchParams(location.search).get('raum')); if (inv.length === 5) { $('code').value = inv; $('msg').textContent = tr`Einladung in Raum ${inv}. Gib deinen Namen ein und tippe auf Beitreten.`; $('joinbtn').classList.add('hot'); }
-    $('hostbtn').onclick = first(() => go(() => this.net.host())); $('joinbtn').onclick = () => { const c = $('code').value.trim().toUpperCase(); if (c) first(() => go(() => this.net.join(c)))(); else $('msg').textContent = tr('Bitte zuerst den Code eingeben.'); };
+    const go = async (f, b) => { const all = [$('play'), $('hostbtn'), $('joinbtn')]; this.me.name = L.cleanName($('name').value); all.forEach(x => { x.disabled = true; }); $('msg').textContent = tr('Verbinde …'); try { await f(); $('msg').textContent = ''; if (!this.playing) { this.start(); if (!b) this.ui.phone('mp'); } if (b) this.ui.toast(b, 'good'); } catch (e) { $('msg').textContent = e.message || tr('Verbindung fehlgeschlagen.'); } all.forEach(x => { x.disabled = false; }); };
+    const inv = cleanCode(new URLSearchParams(location.search).get('raum')); const say = m => { $('msg').textContent = m; if (!this.playing) $('play').disabled = false; }; if (room && this.me.look) { $('code').value = inv; for (const k of ['pointerdown', 'keydown']) addEventListener(k, unlock, { once: true }); go(() => this.net.resume(room, say), tr('Dein Raum läuft in diesem Tab weiter')); } else if (inv.length === 5) { $('code').value = inv; $('msg').textContent = tr`Einladung in Raum ${inv}. Gib deinen Namen ein und tippe auf Beitreten.`; $('joinbtn').classList.add('hot'); }
+    $('hereagain').onclick = () => location.reload(); $('hostbtn').onclick = first(() => go(() => this.net.host())); $('joinbtn').onclick = () => { const c = $('code').value.trim().toUpperCase(); if (c) first(() => go(() => (c === inv ? this.net.visit(c, say) : this.net.join(c))))(); else $('msg').textContent = tr('Bitte zuerst den Code eingeben.'); };
   }
   start() {
     unlock(); this.me.name = L.cleanName($('name').value); this.playing = true; $('start').hidden = true; $('hud').hidden = false; this.input.setEnabled(true); this.save();
@@ -72,8 +72,8 @@ export class Game {
     if (this.last && away > 0) this.stores.away(away);
     const day = new Date().toISOString().slice(0, 10); if (this.me.daily !== day) { if (this.me.daily) { const n = 200 + this.level.l * 80; this.earn(n, true); this.ui.toast(tr`Tagesbonus: ${usd(n)}`, 'good'); } this.me.daily = day; }
   }
-  save() {
-    if (this.wiped) return; this.me.x = this.deep ? GATE.x + 7 : this.pl.x; this.me.z = this.deep ? GATE.z : this.pl.z; if (!this.net?.guest) this.home0 = this.world.state();
+  save(last) {
+    if (this.wiped || (!last && this.net?.on && !this.net.mine())) return; this.me.x = this.deep ? GATE.x + 7 : this.pl.x; this.me.z = this.deep ? GATE.z : this.pl.z; if (!this.net?.guest) this.home0 = this.world.state();
     try { localStorage.setItem(SAVE, JSON.stringify({ me: this.me, world: this.home0, t: Date.now() })); } catch { /* Speicher gesperrt oder voll */ }
   }
   reset() { this.wiped = true; localStorage.removeItem(SAVE); location.reload(); }
@@ -391,7 +391,10 @@ export class Game {
     const sh = this.fx.shake * .5; if (sh) { this.camera.position.x += (Math.random() - .5) * sh; this.camera.position.y += (Math.random() - .5) * sh; } const fv = (innerWidth < innerHeight ? 74 : 62) + (car ? Math.min(16, Math.abs(car.v) * .3) : 0) + (this.nitroing ? 7 : 0); if (Math.abs(fv - this.camera.fov) > .1) { this.camera.fov += (fv - this.camera.fov) * Math.min(1, 5 * dt); this.camera.updateProjectionMatrix(); } if (this.ride) this.rideStep(dt, inp);
     const sx = Math.round(pl.x / 4) * 4, sz = Math.round(pl.z / 4) * 4; this.sun.target.position.set(sx, Math.max(0, pl.sy), sz); const so = this.fx.sunOff || [45, 85, 40]; this.sun.position.set(sx + so[0], so[1] + Math.max(0, pl.sy), sz + so[2]);
   }
+  // Ein anderer Tab spielt weiter: Dieser hier ruht
+  away(on) { this.resting = on; if (on) { this.input.setEnabled(false); hum(null, 0, 0); ac?.suspend(); document.exitPointerLock?.(); } else { this.input.setEnabled(this.playing); ac?.resume(); } $('elsewhere').hidden = !on; }
   frame(dt) {
+    if (this.resting) return;
     if (this.dress.on && !this.net.on) { this.dress.draw(dt); return; }
     const inp = this.input.read(); if (!this.input.enabled) Object.assign(inp, { x: 0, y: 0, jump: false, down: false, run: false, fire: false, nitro: false, lx: 0, ly: 0 });
     if (!this.playing) { this.yaw += dt * .08; this.pitch = .5; } else if (!this.begun) { this.begun = true; this.yaw = this.pl.h = 1.35; this.pitch = .2; }

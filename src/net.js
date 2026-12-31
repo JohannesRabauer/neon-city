@@ -3,6 +3,7 @@
 // Geht der Gastgeber, übernimmt der nächste Spieler unter demselben Code. Die Kennung beim Vermittler dient dabei als Sperre.
 import { tr, incoming } from './i18n.js';
 import { cleanEvent, cleanWorld, cleanBroken, cleanName, cleanRound, cleanTeam, NONAME, MAX_PLAYERS } from './logic.js';
+import { TAB, rnd, readRoom, writeRoom, onRoom, ack } from './room.js';
 import { encode, decode, newer } from './wire.js';
 import { cleanLook, packLook, START_LOOK } from './looks.js';
 
@@ -23,21 +24,21 @@ function ticker(fn, ms) {
 export class Net {
   constructor(game) {
     this.g = game; this.role = null; this.guest = false; this.players = new Map(); this.conns = new Map(); this.slots = new Map(); this.slot = 0; this.seq = 0; this.token = 0; this.queue = []; this.banned = new Set();
-    this.key = Array.from(crypto.getRandomValues(new Uint8Array(9)), n => n.toString(36)).join('').slice(0, 16); this.stat = { out: 0, in: 0 };
+    this.key = rnd(); this.tok = rnd(); onRoom(r => { if (r.code === this.code && this.on) this.other(r); }); this.stat = { out: 0, in: 0 };
   }
   get on() { return !!this.role; }
   get count() { return this.players.size + 1; }
   async open(id) {
     const { Peer } = await import('peerjs');
     return new Promise((res, rej) => {
-      const p = id ? new Peer(id) : new Peer(), to = setTimeout(() => { p.destroy(); rej(new Error(tr('Der Vermittlungsserver antwortet nicht.'))); }, 15000); let ready = false;
+      const p = id ? new Peer(id, { token: this.tok }) : new Peer(), to = setTimeout(() => { p.destroy(); rej(new Error(tr('Der Vermittlungsserver antwortet nicht.'))); }, 15000); let ready = false;
       p.on('open', () => { ready = true; clearTimeout(to); res(p); });
       p.on('error', e => {
-        if (!ready) { clearTimeout(to); p.destroy(); const x = new Error(e.type === 'unavailable-id' ? tr('Der Code ist belegt.') : tr('Keine Verbindung zum Vermittlungsserver.')); x.type = e.type; rej(x); return; }
+        if (!ready) { clearTimeout(to); p.destroy(); const x = new Error(e.type === 'unavailable-id' ? tr('Der Code ist belegt.') : tr('Keine Verbindung zum Vermittlungsserver.')); x.type = e.type; rej(x); return; } if (e.type === 'unavailable-id' && !this.mine()) { this.other(readRoom()); return; }
         // Der alte Gastgeber kommt zurück, aber jemand hat den Raum übernommen: als Mitspieler wieder einsteigen.
         if (e.type === 'unavailable-id' && this.peer === p && this.role === 'host') this.move(tr('Dein Raum läuft bei einem Mitspieler weiter.'));
       });
-      p.on('disconnected', () => { if (!p.destroyed && this.peer === p) setTimeout(() => { if (this.peer === p && !p.destroyed && p.disconnected) p.reconnect(); }, 2000); });
+      p.on('disconnected', () => { if (!p.destroyed && this.peer === p) setTimeout(() => { if (this.peer === p && !p.destroyed && p.disconnected && this.mine()) p.reconnect(); }, 2000); });
     });
   }
 
@@ -45,7 +46,7 @@ export class Net {
   async host() { this.leave(); const code = newCode(), t = this.token, p = await this.open(PREFIX + code); if (t !== this.token) { p.destroy(); return; } this.beHost(p, code); return code; }
   beHost(peer, code) {
     this.peer?.destroy(); this.peer = peer; this.hostConn = null; this.role = 'host'; this.code = code; this.clearPlayers(); this.conns.clear(); this.queue = [];
-    this.hostPid = this.g.pid; this.slot = 0; this.slots = new Map([[0, this.g.pid]]); peer.on('connection', c => this.accept(c)); this.beat();
+    this.hostPid = this.g.pid; this.slot = 0; this.slots = new Map([[0, this.g.pid]]); peer.on('connection', c => this.accept(c)); this.note(); this.beat();
   }
   nameOf(pid) { return pid === this.g.pid ? this.g.me.name : this.players.get(pid)?.name || '?'; }
   freeSlot() { let s = 1; while (this.slots.has(s)) s++; return s; }
@@ -83,10 +84,36 @@ export class Net {
   kick(pid) { for (const [c, i] of this.conns) if (i.pid === pid) { if (i.key) this.banned.add(i.key); c.send({ t: 'no', why: 'Der Gastgeber hat dich entfernt.' }); setTimeout(i.bye, 400); } }
   clock() { return { tod: this.g.me.tod, rain: !!this.g.fx.rainOn }; }
 
+  // --- Ein Raum, mehrere Tabs ---
+  mine() { const r = readRoom(); return !r || r.code !== this.code || r.tab === TAB; }
+  note(open = true, soft = false) { const r = soft && readRoom(); if (this.code && this.mine() && !(r && r.code !== this.code && Date.now() - r.t < 10000)) writeRoom({ code: this.code, role: this.role === 'host' ? 'host' : 'client', tab: TAB, tok: this.tok, key: this.key, pid: this.g.pid, open, ready: true }); this.link(); }
+  // Der Code steht auch in der Adresszeile: Neu laden führt zurück in den Raum
+  link() { const q = new URLSearchParams(location.search); if ((q.get('raum') || '') === (this.code || '')) return; this.code ? q.set('raum', this.code) : q.delete('raum'); history.replaceState(null, '', location.pathname + (String(q) ? `?${q}` : '') + location.hash); }
+  // Ein anderer Tab führt den Raum jetzt weiter. Erst speichern und Platz machen, trennen erst, wenn er so weit ist.
+  other(r) {
+    if (!r || r.tab === TAB || !this.on) return; if (!this.away) { this.away = r.tab; const late = Date.now() - r.t > 3000; if (!late) this.g.save(true); this.g.wiped = true; ack(r.tab); this.g.away(true); }
+    clearTimeout(this.awayT); if (r.ready || Date.now() - r.t > 3000) { this.quit(); return; } this.awayT = setTimeout(() => { const q = readRoom(); if (!q || q.ready || !this.on) { this.quit(); return; } writeRoom({ ...q, tab: TAB, ready: true }); this.away = null; this.g.wiped = false; this.g.away(false); }, 40000); // der neue Tab kam nie an
+  }
+  // Nach dem Umzug in diesen Tab (oder nach dem Neuladen) unter demselben Code weitermachen
+  async resume(r, say) {
+    this.key = r.key; this.tok = r.tok; if (r.role === 'host') for (let i = 0; i < 2; i++) { const t = this.token; try { const p = await this.open(PREFIX + r.code); if (t !== this.token) { p.destroy(); return; } this.beHost(p, r.code); return; } catch (e) { if (e.type === 'unavailable-id') break; if (i) throw e; await sleep(1500); } }
+    await this.visit(r.code, say, r.pid); // inzwischen führt ihn jemand anderes
+  }
+  // Über einen Link: Ist der Gastgeber gerade weg, kurz warten. Ist der Raum leer, macht der Besucher ihn unter demselben Code wieder auf.
+  async visit(code, say = () => {}, pid) {
+    const t0 = Date.now(); for (;;) {
+      const t = this.token + 1; try { await this.join(code, pid); return; } catch (e) {
+        if (t !== this.token - 1 || !['peer-unavailable', 'timeout', 'conn'].includes(e.type) || Date.now() - t0 > 80000) throw e;
+        if (e.type === 'peer-unavailable') { const k = this.token; try { const p = await this.open(PREFIX + code); if (k !== this.token) { p.destroy(); return; } this.beHost(p, code); this.g.ui.toast(tr('Der Raum war leer. Du hast ihn wieder geöffnet.'), 'good'); return; } catch (x) { if (x.type !== 'unavailable-id') throw x; } }
+        say(tr('Der Gastgeber ist gerade nicht da. Ich versuche es weiter …')); const k = this.token; await sleep(1500 + Math.random() * 800); if (k !== this.token) return;
+      }
+    }
+  }
+
   // --- Mitspieler ---
-  async join(code) {
+  async join(code, pid = this.g.me.pid) {
     code = cleanCode(code); if (code.length !== 5) throw new Error(tr('Der Code hat fünf Zeichen.')); this.leave(); const t = this.token;
-    try { this.peer = await this.open(); if (t !== this.token) { this.peer?.destroy(); return; } await this.connect(code, this.g.me.pid); } catch (e) { if (t === this.token) this.leave(); throw e; }
+    try { this.peer = await this.open(); if (t !== this.token) { this.peer?.destroy(); return; } await this.connect(code, pid); } catch (e) { if (t === this.token) this.leave(); throw e; }
   }
   connect(code, pid, limit = 12000) {
     const peer = this.peer, t = this.token;
@@ -108,7 +135,7 @@ export class Net {
     const back = this.guest || this.role === 'moving'; this.hostConn = c; this.role = 'client'; this.code = code; this.seen = Date.now(); this.last = null; this.hostPid = okId(m.host) ? m.host : null;
     this.g.enterWorld(m.you, cleanWorld(m.world), Array.isArray(m.taken) ? m.taken.slice(0, 500) : [], cleanBroken(m.broken)); this.guest = true; this.clearPlayers(); this.slots.clear();
     for (const [pid, q] of Object.entries(m.players || {}).slice(0, 64)) if (okId(pid) && q && Number.isInteger(q.s)) { if (pid === m.you) { this.slot = q.s; this.slots.set(q.s, pid); } else this.add(pid, cleanName(q.n), q.s, true, q.l); }
-    this.g.party.set(cleanRound(m.r)); this.g.party.setTeam(cleanTeam(m.m), true); this.sync(m); this.beat(); for (const e of this.queue.splice(0)) this.event(e); if (back) this.g.ui.toast(tr('Wieder verbunden'), 'good'); else if (this.hostPid) this.g.call = { pid: this.hostPid, t: this.g.time + 60 };
+    this.g.party.set(cleanRound(m.r)); this.g.party.setTeam(cleanTeam(m.m), true); this.sync(m); this.note(); this.beat(); for (const e of this.queue.splice(0)) this.event(e); if (back) this.g.ui.toast(tr('Wieder verbunden'), 'good'); else if (this.hostPid) this.g.call = { pid: this.hostPid, t: this.g.time + 60 };
   }
   fromHost(m) {
     this.seen = Date.now();
@@ -124,7 +151,7 @@ export class Net {
 
   // --- Umzug: Der Gastgeber ist weg, oder die eigene Verbindung war kurz unterbrochen ---
   async move(text = tr('Verbindung unterbrochen. Der Raum läuft gleich weiter …')) {
-    if (this.role === 'moving') return; const t = ++this.token, code = this.code, t0 = Date.now(), old = this.hostPid, line = [...this.slots].sort((a, b) => a[0] - b[0]).map(q => q[1]).filter(p => p !== old), rank = Math.max(0, line.indexOf(this.g.pid)), was = this.role;
+    if (this.role === 'moving' || this.away) return; if (!this.mine()) { this.other(readRoom()); return; } const t = ++this.token, code = this.code, t0 = Date.now(), old = this.hostPid, line = [...this.slots].sort((a, b) => a[0] - b[0]).map(q => q[1]).filter(p => p !== old), rank = Math.max(0, line.indexOf(this.g.pid)), was = this.role;
     this.stop?.(); this.role = 'moving'; const c = this.hostConn; this.hostConn = null; c?.close(); if (was === 'host') { this.conns.clear(); this.peer?.destroy(); this.peer = null; } this.g.ui.toast(text, 'bad'); await sleep(rank ? 900 + rank * 40 : 200);
     while (Date.now() - t0 < 100000 && t === this.token) {
       try {
@@ -132,14 +159,14 @@ export class Net {
         await this.connect(code, this.g.pid, 4500); return;
       } catch (e) {
         if (t !== this.token) return; if (e.type === 'no') { this.leave(); this.g.ui.toast(e.message, 'bad'); return; }
-        if (e.type === 'peer-unavailable' && Date.now() - t0 >= rank * 4000) try { const p = await this.open(PREFIX + code); if (t !== this.token) { p.destroy(); return; } this.beHost(p, code); this.g.ui.toast(tr('Du bist jetzt Gastgeber. Der Raum läuft weiter.'), 'good'); return; } catch { /* jemand war schneller oder die Kennung ist noch belegt */ }
+        if (['peer-unavailable', 'timeout'].includes(e.type) && Date.now() - t0 >= rank * 4000) try { const p = await this.open(PREFIX + code); if (t !== this.token) { p.destroy(); return; } this.beHost(p, code); this.g.ui.toast(tr('Du bist jetzt Gastgeber. Der Raum läuft weiter.'), 'good'); return; } catch { /* jemand war schneller oder die Kennung ist noch belegt */ }
       }
       await sleep(900 + Math.random() * 500);
     }
     if (t === this.token) { this.leave(); this.g.ui.toast(tr('Der Raum ist nicht mehr erreichbar. Du spielst allein weiter.'), 'bad'); }
   }
   // Nach einer Pause (Handy gesperrt) prüft der Gastgeber, ob ihm der Raum noch gehört.
-  wake(ms) { if (this.role === 'host' && ms > 8000 && this.peer && !this.peer.disconnected) this.peer.disconnect(); }
+  wake(ms) { if (this.on && !this.mine()) { this.other(readRoom()); return; } if (this.role === 'host' && ms > 8000 && this.peer && !this.peer.disconnected) this.peer.disconnect(); }
 
   // --- gemeinsam ---
   fast(c, on) { try { const d = c.peerConnection.createDataChannel('s', { negotiated: true, id: 200, ordered: false, maxRetransmits: 0 }); d.binaryType = 'arraybuffer'; d.onmessage = e => on(e.data); c.quick = d; } catch { c.quick = null; } }
@@ -157,7 +184,7 @@ export class Net {
   beat() {
     this.stop?.(); let n = 0, last = performance.now(); const same = (a, b) => a && a.byteLength === b.byteLength && new Uint8Array(a).every((v, i) => i < 2 || v === new Uint8Array(b)[i]); let mine = null;
     const off = ticker(() => {
-      n++; if (this.role !== 'moving') this.g.trade.tick(); const now = performance.now(), dt = Math.min(1, (now - last) / 1000); last = now;
+      n++; if (!(n % 45) && !this.away) { if (this.mine()) this.note(true, true); else { this.other(readRoom()); return; } } if (this.role !== 'moving') this.g.trade.tick(); const now = performance.now(), dt = Math.min(1, (now - last) / 1000); last = now;
       if (this.role === 'host') {
         this.g.party.hostTick(dt); this.seq++; const all = [[0, this.g.netState(), this.g.pid]]; for (const [pid, q] of this.players) if (q.next) all.push([q.slot, q.next, pid]);
         for (const [c, i] of this.conns) {
@@ -172,9 +199,9 @@ export class Net {
     }, TICK); this.stop = () => { off(); this.stop = null; };
   }
   // Seite wird geschlossen: sofort trennen, ohne die anderen einzeln abzumelden. So kann der Nächste gleich übernehmen.
-  quit() { this.role = null; this.stop?.(); this.peer?.destroy(); }
+  quit() { this.token++; if (!this.away) this.note(false); clearTimeout(this.awayT); this.role = null; this.stop?.(); this.peer?.destroy(); }
   leave() {
-    this.g.trade.leave(); this.token++; const was = this.guest, peer = this.peer; if (this.role === 'client' && this.hostConn?.open) this.hostConn.send({ t: 'bye' }); this.role = null; this.code = null; this.guest = false; this.queue = []; this.stop?.(); this.clearPlayers(); this.conns.clear(); this.slots.clear(); this.banned.clear();
+    this.g.trade.leave(); this.token++; const was = this.guest, peer = this.peer; const had = this.code, note = readRoom(); if (had && note?.code === had && note.tab === TAB) writeRoom(null); if (this.role === 'client' && this.hostConn?.open) this.hostConn.send({ t: 'bye' }); this.role = null; this.code = null; if (had) this.link(); this.guest = false; this.queue = []; this.stop?.(); this.clearPlayers(); this.conns.clear(); this.slots.clear(); this.banned.clear();
     this.peer = this.hostConn = null; if (peer) setTimeout(() => peer.destroy(), 150); this.g.party.set(null); this.g.party.setTeam({ l: 1, s: 0, by: {} }, true); if (was) this.g.exitWorld();
   }
 }

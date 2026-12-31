@@ -1477,4 +1477,9 @@ export const EN = {
   "Freunde finden": "Find friends",
   "Freunde finden (L)": "Find friends (L)",
   "Freunde": "Friends",
+  "Der Raum war leer. Du hast ihn wieder geöffnet.": "The room was empty. You opened it again.",
+  "Der Gastgeber ist gerade nicht da. Ich versuche es weiter …": "The host is away right now. Still trying …",
+  "Dein Raum läuft in diesem Tab weiter": "Your room continues in this tab",
+  "Dein Spiel läuft jetzt in einem anderen Tab weiter. Diesen hier kannst du schließen.": "Your game now continues in another tab. You can close this one.",
+  "Hier weiterspielen": "Continue here",
 };
